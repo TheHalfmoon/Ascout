@@ -120,7 +120,11 @@ export async function verifyCausalRepairV2(
     passed: orig.passed,
     observed_defect_signature: orig.observed_defect_signature,
   });
-  if (orig.passed || orig.observed_defect_signature !== input.expected_defect_signature) {
+  if (
+    orig.passed ||
+    orig.observed_defect_signature !== input.expected_defect_signature ||
+    orig.non_patch_bytes_digest !== input.expected_non_patch_digest
+  ) {
     return {
       advisory_only: true,
       auto_apply_blocked: true,
@@ -165,7 +169,11 @@ export async function verifyCausalRepairV2(
   }
 
   // Copy 3: Reverted product hunk keeping regression overlay must fail again with matching signature
-  const revertedSource = patchedSource.replace(input.replacement_snippet, input.original_snippet);
+  const matchIdx = input.original_source.indexOf(input.original_snippet);
+  const revertedSource =
+    patchedSource.slice(0, matchIdx) +
+    input.original_snippet +
+    patchedSource.slice(matchIdx + input.replacement_snippet.length);
   const rev = input.run_reverted_copy(revertedSource);
   receipts.push({
     phase: "reverted",

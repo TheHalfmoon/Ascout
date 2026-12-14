@@ -47,8 +47,20 @@ export function evaluateCandidateClosureV2(
   const blockers: string[] = [];
   const excludedOptional: string[] = [];
   const promisedSet = new Set(input.frozen_promised_order_ids);
-  const byId = new Map(input.orders.map((o) => [o.order_id, o]));
+  const byId = new Map<string, PromisedOrderRecordV2>();
+  for (const ord of input.orders) {
+    if (byId.has(ord.order_id)) {
+      blockers.push(`DUPLICATE_ORDER_RECORD:${ord.order_id}`);
+    }
+    byId.set(ord.order_id, ord);
+  }
 
+  if (input.candidate_sha.trim().length === 0 || input.tree_digest.trim().length === 0) {
+    blockers.push("MISSING_CANDIDATE_IDENTITY");
+  }
+  if (input.frozen_promised_order_ids.length === 0) {
+    blockers.push("EMPTY_FROZEN_PROMISED_SCOPE");
+  }
   if ((input.downgrade_attempt_order_ids ?? []).some((id) => promisedSet.has(id))) {
     blockers.push("RETROACTIVE_PROMISE_DOWNGRADE_FORBIDDEN");
   }
@@ -57,8 +69,24 @@ export function evaluateCandidateClosureV2(
   if (input.a09_review_head_sha !== input.candidate_sha || input.a09_review_verdict !== "ACCEPTABLE") {
     blockers.push("EXACT_HEAD_A09_REVIEW_MISSING_OR_REJECTED");
   }
-  if (input.tarball_sha256.trim().length !== 64 || input.sbom_sha256.trim().length !== 64) {
+  const sha256Re = /^[0-9a-f]{64}$/iu;
+  if (!sha256Re.test(input.tarball_sha256.trim()) || !sha256Re.test(input.sbom_sha256.trim())) {
     blockers.push("ARTIFACT_OR_SBOM_DIGEST_MISSING");
+  }
+
+  const visitedDeps = new Set<string>();
+  function verifyDepChain(rootId: string, depId: string): void {
+    const depKey = `${rootId}->${depId}`;
+    if (visitedDeps.has(depKey)) return;
+    visitedDeps.add(depKey);
+    const depRec = byId.get(depId);
+    if (depRec === undefined || depRec.status !== "PASS") {
+      blockers.push(`PROMISED_DEPENDENCY_NOT_PASSED:${depKey}`);
+      return;
+    }
+    for (const nextDep of depRec.depends_on) {
+      verifyDepChain(rootId, nextDep);
+    }
   }
 
   for (const orderId of input.frozen_promised_order_ids) {
@@ -68,10 +96,7 @@ export function evaluateCandidateClosureV2(
       continue;
     }
     for (const dep of rec.depends_on) {
-      const depRec = byId.get(dep);
-      if (depRec === undefined || depRec.status !== "PASS") {
-        blockers.push(`PROMISED_DEPENDENCY_NOT_PASSED:${orderId}->${dep}`);
-      }
+      verifyDepChain(orderId, dep);
     }
   }
 

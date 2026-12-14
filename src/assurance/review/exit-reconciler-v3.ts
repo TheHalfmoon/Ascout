@@ -55,12 +55,11 @@ export const PILOT_MAX_OUTPUT_BYTES_V3 = 1048576 as const; // 1 MiB
 export function enforcePilotContextCapV3(
   input: PilotContextBudgetInputV3,
 ): PilotContextBudgetResultV3 {
-  const maxTokens = input.max_tokens ?? PILOT_MAX_TOKENS_V3;
-  const maxBytes = input.max_bytes ?? PILOT_MAX_PROMPT_BYTES_V3;
-  const maxOutput = input.max_output_bytes ?? PILOT_MAX_OUTPUT_BYTES_V3;
+  const maxTokens = Number.isFinite(input.max_tokens) ? Math.max(0, Math.trunc(input.max_tokens!)) : PILOT_MAX_TOKENS_V3;
+  const maxBytes = Number.isFinite(input.max_bytes) ? Math.max(0, Math.trunc(input.max_bytes!)) : PILOT_MAX_PROMPT_BYTES_V3;
+  const maxOutput = Number.isFinite(input.max_output_bytes) ? Math.max(0, Math.trunc(input.max_output_bytes!)) : PILOT_MAX_OUTPUT_BYTES_V3;
   const effectiveByteCap = Math.min(maxBytes, maxTokens * 4);
   const rawBytes = Buffer.byteLength(input.prompt_text, "utf8");
-  const rawTokens = Math.ceil(rawBytes / 4);
 
   let bindingLimit: PilotContextBudgetResultV3["binding_limit"] = "within_budget";
   let truncated = false;
@@ -74,6 +73,9 @@ export function enforcePilotContextCapV3(
     truncated = true;
     bindingLimit = maxTokens * 4 <= maxBytes ? "8k_tokens" : "120k_bytes";
     admitted = Buffer.from(input.prompt_text, "utf8").subarray(0, effectiveByteCap).toString("utf8");
+    while (admitted.endsWith("\uFFFD") && Buffer.byteLength(admitted, "utf8") > effectiveByteCap) {
+      admitted = admitted.slice(0, -1);
+    }
   }
 
   return {
@@ -120,7 +122,7 @@ export function reconcileCoordinatedReviewExitV3(
 ): ReconciledCoordinatedExitV3 {
   const reasons: string[] = [];
   const engineErrors = input.engine_runs
-    .filter((r) => r.required && (r.terminal_state === "failed" || r.terminal_state === "timed_out"))
+    .filter((r) => r.terminal_state === "failed" || r.terminal_state === "timed_out")
     .map((r) => `${r.engine_id}:${r.terminal_state}`);
 
   const driftDetected =
@@ -267,13 +269,17 @@ export async function runCoordinatedReviewCommandV3(
       terminal_state: rawCount === 0 ? "empty" : "ok",
       detail: `${det.reviewed_files.length} reviewed, ${det.unsupported_files.length} unsupported`,
     });
+    const missingCount = det.unsupported_files.length + det.omitted_files.length;
+    if (missingCount > 0) {
+      missingCoverageReasons.push(`UNSUPPORTED_OR_OMITTED_FILES:${missingCount}`);
+    }
     if (det.comparison.kind === "working_tree_vs_head" || det.comparison.kind === "staged_vs_head") {
       scopeCoverage = "working_tree_only";
-    } else if (det.unsupported_files.length > 0 || det.omitted_files.length > 0) {
+    } else if (missingCount > 0 || det.outcome === "INCOMPLETE" || det.reviewed_files.length === 0) {
       scopeCoverage = "missing_required_coverage";
-      missingCoverageReasons.push(
-        `UNSUPPORTED_OR_OMITTED_FILES:${det.unsupported_files.length + det.omitted_files.length}`,
-      );
+      if (missingCoverageReasons.length === 0) {
+        missingCoverageReasons.push("EMPTY_OR_INCOMPLETE_REVIEW_SCOPE");
+      }
     }
 
     const nodes: SidecarNodeV2[] = [];

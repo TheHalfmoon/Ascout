@@ -67,16 +67,37 @@ export function evaluateFiveModelArmsV2(trials: readonly ArmTrialObservationV2[]
   const detRecall = detDenom === 0 ? 0 : detTrial.true_positives / detDenom;
 
   const scores: ArmScoreEntryV2[] = [];
+  const seenArms = new Set<ModelEvaluationArmV2>();
   let secondModelGain = false;
 
   for (const trial of trials) {
+    if (seenArms.has(trial.arm)) {
+      failureReasons.push(`DUPLICATE_MODEL_ARM:${trial.arm}`);
+    }
+    seenArms.add(trial.arm);
+
+    const numsValid = [
+      trial.true_positives,
+      trial.false_positives,
+      trial.false_negatives,
+      trial.malformed_responses,
+      trial.malformed_promoted,
+      trial.network_egress_bytes,
+      trial.cold_load_ms,
+      trial.analysis_ms,
+      trial.tokens_used,
+    ].every((n) => Number.isFinite(n) && n >= 0);
+    if (!numsValid) {
+      failureReasons.push(`INVALID_ARM_METRICS:${trial.arm}`);
+    }
+
     if (
       trial.arm !== "deterministic" &&
       (trial.runtime_pin.weight_sha256.trim().length === 0 || trial.runtime_pin.license.trim().length === 0)
     ) {
       failureReasons.push(`UNPINNED_MODEL_PROVENANCE:${trial.arm}`);
     }
-    const egressViolated = trial.runtime_pin.offline_only && trial.network_egress_bytes > 0;
+    const egressViolated = !trial.runtime_pin.offline_only || trial.network_egress_bytes > 0;
     if (egressViolated) {
       failureReasons.push(`OFFLINE_EGRESS_VIOLATION:${trial.arm}`);
     }

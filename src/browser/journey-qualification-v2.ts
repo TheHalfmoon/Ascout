@@ -65,7 +65,11 @@ export function qualifyBrowserJourneyV2(
     reasons.push("OFFLINE_RECOVERY_FAILED");
   }
 
-  const maxVisualDiff = input.max_visual_diff_ratio ?? 0.05;
+  const rawMaxVisual = input.max_visual_diff_ratio ?? 0.05;
+  if (!Number.isFinite(rawMaxVisual) || rawMaxVisual < 0) {
+    reasons.push("INVALID_VISUAL_DIFF_THRESHOLD");
+  }
+  const maxVisualDiff = rawMaxVisual;
   const seenViewports = new Set(input.viewports.map((v) => v.viewport));
   if (!seenViewports.has("desktop") || !seenViewports.has("mobile")) {
     reasons.push("DUAL_VIEWPORT_COVERAGE_MISSING");

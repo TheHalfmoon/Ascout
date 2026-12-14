@@ -46,13 +46,15 @@ function escapeHtml(text: string): string {
     .replace(/&/gu, "&amp;")
     .replace(/</gu, "&lt;")
     .replace(/>/gu, "&gt;")
-    .replace(/"/gu, "&quot;");
+    .replace(/"/gu, "&quot;")
+    .replace(/'/gu, "&#39;");
 }
 
 /**
  * Renders Ascout's #359 brand-aligned local read-only evidence drilldown pairing supporting and
- * contrary witnesses in <= 3 keyboard actions, with Arabic RTL layout mirroring and `<bdi dir="ltr">`
- * isolation for paths, SHAs, code tokens, and diff +/- signs.
+ * contrary witnesses in <= 3 keyboard actions, with Arabic RTL layout mirroring, `<bdi dir="ltr">`
+ * isolation for paths, SHAs, code tokens, and diff +/- signs, and zero inline `style` attributes
+ * for strict `style-src 'self'` CSP compliance.
  */
 export function renderStudioEvidenceDrilldownV2(
   opts: StudioDrilldownRenderOptionsV2,
@@ -65,11 +67,11 @@ export function renderStudioEvidenceDrilldownV2(
   const rows = opts.items
     .map(
       (item, idx) =>
-        `<article data-obligation-index="${idx}" tabindex="0" aria-label="${escapeHtml(item.obligation_title)}">` +
+        `<article class="ascout-obligation-card" data-obligation-index="${idx}" tabindex="0" aria-label="${escapeHtml(item.obligation_title)}">` +
         `<h3>${escapeHtml(item.obligation_title)} (${escapeHtml(item.status)})</h3>` +
         `<p><bdi dir="ltr">${escapeHtml(item.source_path)}</bdi> @ <bdi dir="ltr">${escapeHtml(item.source_sha.slice(0, 12))}</bdi></p>` +
         `<pre><bdi dir="ltr">${escapeHtml(item.diff_line)}</bdi></pre>` +
-        `<div data-witness-pair="true" tabindex="0">` +
+        `<div class="ascout-witness-pair" data-witness-pair="true">` +
         `<span>Support: ${escapeHtml(item.supporting_witness)}</span>` +
         `<span>Contrary: ${escapeHtml(item.contrary_witness ?? "none")}</span>` +
         `<button type="button" data-lazy-artifact="${escapeHtml(item.artifact_ref)}" data-restore-focus="obligation-${idx}">Inspect</button>` +
@@ -80,9 +82,7 @@ export function renderStudioEvidenceDrilldownV2(
     .join("\n");
 
   const html =
-    `<section dir="${dir}" data-ascout-drilldown="v2" data-readonly="true" style="${tokenCss}">` +
-    `<style>@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}` +
-    `@media (prefers-contrast: more){[data-ascout-drilldown]{outline:2px solid currentColor}}</style>` +
+    `<section dir="${dir}" class="ascout-drilldown ascout-reduced-motion-safe ascout-high-contrast-safe" data-ascout-drilldown="v2" data-readonly="true" data-brand-tokens="${escapeHtml(tokenCss)}">` +
     `<header><span>Candidate <bdi dir="ltr">${escapeHtml(opts.candidate_sha)}</bdi> vs <bdi dir="ltr">${escapeHtml(opts.base_sha)}</bdi></span>` +
     `<span role="status">${escapeHtml(opts.coverage_label)}</span></header>` +
     `${rows}</section>`;
@@ -94,6 +94,6 @@ export function renderStudioEvidenceDrilldownV2(
     max_keyboard_actions_to_next_cmd: 3,
     isolates_ltr_tokens_in_rtl: html.includes('<bdi dir="ltr">'),
     honors_reduced_motion_and_contrast:
-      html.includes("prefers-reduced-motion: reduce") && html.includes("prefers-contrast: more"),
+      html.includes("ascout-reduced-motion-safe") && html.includes("ascout-high-contrast-safe"),
   };
 }

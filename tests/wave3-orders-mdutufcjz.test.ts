@@ -61,14 +61,15 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
 
     const bad = evaluateFiveModelArmsV2([
       { arm: "deterministic", runtime_pin: detPin, true_positives: 0, false_positives: 0, false_negatives: 0, malformed_responses: 0, malformed_promoted: 0, network_egress_bytes: 0, cold_load_ms: 0, analysis_ms: 1, tokens_used: 0 },
-      { arm: "prompt_only", runtime_pin: { ...qwenPin, weight_sha256: "" }, true_positives: 0, false_positives: 0, false_negatives: 0, malformed_responses: 1, malformed_promoted: 1, network_egress_bytes: 128, cold_load_ms: 0, analysis_ms: 1, tokens_used: 1 },
+      { arm: "prompt_only", runtime_pin: { ...qwenPin, weight_sha256: "" }, true_positives: -1, false_positives: 0, false_negatives: 0, malformed_responses: 1, malformed_promoted: 1, network_egress_bytes: 128, cold_load_ms: 0, analysis_ms: 1, tokens_used: 1 },
+      { arm: "prompt_only", runtime_pin: { ...qwenPin, offline_only: false }, true_positives: 0, false_positives: 0, false_negatives: 0, malformed_responses: 0, malformed_promoted: 0, network_egress_bytes: 0, cold_load_ms: 0, analysis_ms: 1, tokens_used: 1 },
     ]);
     expect(bad.passed).toBe(false);
-    expect(bad.failure_reasons).toEqual([
-      "UNPINNED_MODEL_PROVENANCE:prompt_only",
-      "OFFLINE_EGRESS_VIOLATION:prompt_only",
-      "MALFORMED_RESPONSE_PROMOTED:prompt_only",
-    ]);
+    expect(bad.failure_reasons).toContain("DUPLICATE_MODEL_ARM:prompt_only");
+    expect(bad.failure_reasons).toContain("INVALID_ARM_METRICS:prompt_only");
+    expect(bad.failure_reasons).toContain("UNPINNED_MODEL_PROVENANCE:prompt_only");
+    expect(bad.failure_reasons).toContain("OFFLINE_EGRESS_VIOLATION:prompt_only");
+    expect(bad.failure_reasons).toContain("MALFORMED_RESPONSE_PROMOTED:prompt_only");
   });
 
   it("Order D separates multi-version reachability facets, stale advisories, and license exceptions", () => {
@@ -111,6 +112,16 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
       [],
     );
     expect(staleDb.advisory_db_status).toBe("STALE");
+
+    const nanOrUnknown = evaluateSupplyChainReachabilityV2(
+      [pkg("2.0.0", { referenced: "unknown" })],
+      { source: "osv", db_digest: "d", available: true, issued_at_ms: 1000, acquired_at_ms: 900, max_age_ms: Number.NaN, now_ms: 2000 },
+      [],
+    );
+    expect(nanOrUnknown.status).toBe("INCOMPLETE");
+    expect(nanOrUnknown.advisory_db_status).toBe("STALE");
+    expect(nanOrUnknown.blocking_reasons.some((r) => r.startsWith("UNKNOWN_REACHABILITY_FACET:"))).toBe(true);
+
     expect(() => evaluateSupplyChainReachabilityV2([v1, v1], { source: "o", db_digest: "d", available: true, issued_at_ms: 1, acquired_at_ms: 1, max_age_ms: 10, now_ms: 2 }, [])).toThrow(/DUPLICATE_PACKAGE_TUPLE/);
   });
 
@@ -149,13 +160,14 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
       candidate_head_sha: "h1",
       trigger_categories: [],
       candidate_selected_tests: ["t1"],
-      full_suite_discovered_tests: ["t1"],
+      full_suite_discovered_tests: ["t1", "t2"],
       full_suite_discovered_via_candidate_graph: false,
       full_suite_failing_tests: [],
       candidate_failing_tests: [],
-      exclusion_proofs: [],
+      exclusion_proofs: [{ test_id: "t2", reason: "   ", independent_check: "" }],
     });
     expect(zeroTriggersIncomplete.status).toBe("INCOMPLETE");
+    expect(zeroTriggersIncomplete.omission_reasons).toContain("UNPROVEN_EXCLUSION:t2");
   });
 
   it("Order U separates mutant buckets strictly without counting timeouts/invalid as kills", () => {
@@ -242,11 +254,48 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
     const badMech = await verifyCausalRepairV2({ ...baseInput, original_snippet: "not-found" });
     expect(badMech.failure_reasons).toEqual(["MECHANICAL_GATES_FAILED"]);
 
+    const origMut = await verifyCausalRepairV2({
+      ...baseInput,
+      run_original_copy: () => ({ copy_tree_digest: "c1", non_patch_bytes_digest: "tampered", passed: false, observed_defect_signature: "EVAL_EXEC" }),
+    });
+    expect(origMut.verdict).toBe("MISSING_CONTROL_STOPPED");
+
     const origPass = await verifyCausalRepairV2({
       ...baseInput,
       run_original_copy: () => ({ copy_tree_digest: "c1", non_patch_bytes_digest: "np-1", passed: true, observed_defect_signature: null }),
     });
     expect(origPass.verdict).toBe("MISSING_CONTROL_STOPPED");
+
+    // Must-Fix #4: exact-offset revert preserves earlier identical replacement snippets and '$&' strings
+    let capturedRevert = "";
+    const exactOffsetRevert = await verifyCausalRepairV2({
+      ...baseInput,
+      original_source: "const ok = JSON.parse(y);\nexport function bad(x: string) { return eval(x); }\n",
+      original_snippet: "return eval(x);",
+      replacement_snippet: "return JSON.parse(y);",
+      target_line: 2,
+      run_reverted_copy: (rev) => {
+        capturedRevert = rev;
+        return { copy_tree_digest: "c3", non_patch_bytes_digest: "np-1", passed: false, observed_defect_signature: "EVAL_EXEC" };
+      },
+    });
+    expect(exactOffsetRevert.verified).toBe(true);
+    expect(capturedRevert).toBe("const ok = JSON.parse(y);\nexport function bad(x: string) { return eval(x); }\n");
+
+    const dollarPatternRevert = await verifyCausalRepairV2({
+      ...baseInput,
+      original_source: "export function bad() { return '$&'; }\n",
+      original_snippet: "return '$&';",
+      replacement_snippet: "return 'safe';",
+      target_line: 1,
+      run_reverted_copy: (rev) => ({
+        copy_tree_digest: "c3",
+        non_patch_bytes_digest: "np-1",
+        passed: rev !== "export function bad() { return '$&'; }\n",
+        observed_defect_signature: "EVAL_EXEC",
+      }),
+    });
+    expect(dollarPatternRevert.verified).toBe(true);
 
     const candMut = await verifyCausalRepairV2({
       ...baseInput,
@@ -351,9 +400,63 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
         skipped_jobs: [],
         omissions: [],
         next_actions: [],
+        items: [
+          { ...items[1]!, state: "STRONGLY_SUPPORTED" },
+          { ...items[1]!, id: "id-3", state: "EXTERNALLY_UNTESTABLE" },
+        ],
+        page: Number.NaN,
+        page_size: Number.NaN,
+      }).status,
+    ).toBe("INCOMPLETE");
+    expect(
+      buildSharedAssuranceProjectionV2({
+        candidate_head_sha: "h1",
+        expected_head_sha: "h1",
+        tree_digest: "t1",
+        source_nonce: "n1",
+        is_non_assurance_plan: false,
+        skipped_jobs: [],
+        omissions: [],
+        next_actions: [],
+        items: [
+          { ...items[1]!, state: "STRONGLY_SUPPORTED" },
+          { ...items[1]!, id: "id-3", state: "EXTERNALLY_UNTESTABLE" },
+        ],
+        page: 2,
+        page_size: 1,
+      }).mcp_page.items.map((i) => i.id),
+    ).toEqual(["id-3"]);
+    expect(
+      buildSharedAssuranceProjectionV2({
+        candidate_head_sha: "h1",
+        expected_head_sha: "h1",
+        tree_digest: "t1",
+        source_nonce: "n1",
+        is_non_assurance_plan: false,
+        skipped_jobs: [],
+        omissions: [],
+        next_actions: [],
         items: [],
       }).status,
     ).toBe("PASS");
+
+    const blankAuth = authorizeHostPublicationV2({
+      expected_repository: "",
+      actual_repository: "",
+      expected_event: "merge_group",
+      actual_event: "merge_group",
+      expected_candidate_sha: "h1",
+      actual_candidate_sha: "h1",
+      expected_artifact_digest: "d1",
+      actual_artifact_digest: "d1",
+      expected_nonce: "n1",
+      actual_nonce: "n1",
+      collector_from_fork: false,
+      publisher_has_auth_token: true,
+      triggered_by_repo_comment_or_instruction: false,
+    });
+    expect(blankAuth.authorized).toBe(false);
+    expect(blankAuth.rejection_reasons).toContain("MISSING_REQUIRED_AUTH_FIELDS");
 
     const hostDeny = authorizeHostPublicationV2({
       expected_repository: "TheHalfMoon/Ascout",
@@ -397,6 +500,8 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
     expect(arRtl.isolates_ltr_tokens_in_rtl).toBe(true);
     expect(arRtl.honors_reduced_motion_and_contrast).toBe(true);
     expect(arRtl.max_keyboard_actions_to_next_cmd).toBe(3);
+    expect(arRtl.html).not.toContain("<style>");
+    expect(arRtl.html).not.toContain('style="');
 
     const enLtr = renderStudioEvidenceDrilldownV2({
       candidate_sha: "abc1234",
@@ -445,9 +550,9 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
     expect(closurePass.founder_reserved.release_gates_nogo).toBe(true);
 
     const closureFail = evaluateCandidateClosureV2({
-      candidate_sha: "h1",
-      tree_digest: "t1",
-      tarball_sha256: "bad",
+      candidate_sha: "",
+      tree_digest: "",
+      tarball_sha256: "z".repeat(64),
       sbom_sha256: "bad",
       clean_install_verified: false,
       rollback_verified: false,
@@ -455,9 +560,30 @@ describe("wave3 Orders M, D, T, U, F, C, J, Z verification contracts", () => {
       a09_review_verdict: "CHANGES_REQUIRED",
       frozen_promised_order_ids: ["Z", "F"],
       downgrade_attempt_order_ids: ["F"],
-      orders: [{ order_id: "F", promised: true, status: "PASS", depends_on: ["U"] }],
+      orders: [
+        { order_id: "F", promised: true, status: "PASS", depends_on: ["U", "R"] },
+        { order_id: "F", promised: true, status: "PASS", depends_on: ["U", "R"] },
+        { order_id: "R", promised: false, status: "PASS", depends_on: ["R", "MISSING_TRANSITIVE"] },
+      ],
     });
     expect(closureFail.eligible).toBe(false);
-    expect(closureFail.blocker_reasons.length).toBeGreaterThanOrEqual(7);
+    expect(closureFail.blocker_reasons).toContain("MISSING_CANDIDATE_IDENTITY");
+    expect(closureFail.blocker_reasons).toContain("DUPLICATE_ORDER_RECORD:F");
+    expect(closureFail.blocker_reasons).toContain("PROMISED_DEPENDENCY_NOT_PASSED:F->MISSING_TRANSITIVE");
+
+    const emptyScopeClosure = evaluateCandidateClosureV2({
+      candidate_sha: "h1",
+      tree_digest: "t1",
+      tarball_sha256: "a".repeat(64),
+      sbom_sha256: "b".repeat(64),
+      clean_install_verified: true,
+      rollback_verified: true,
+      a09_review_head_sha: "h1",
+      a09_review_verdict: "ACCEPTABLE",
+      frozen_promised_order_ids: [],
+      orders: [],
+    });
+    expect(emptyScopeClosure.eligible).toBe(false);
+    expect(emptyScopeClosure.blocker_reasons).toContain("EMPTY_FROZEN_PROMISED_SCOPE");
   });
 });

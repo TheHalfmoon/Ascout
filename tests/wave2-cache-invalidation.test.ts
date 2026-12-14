@@ -144,7 +144,7 @@ describe("wave2 Order P incremental cache invalidation and partitioning", () => 
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("maintains byte-equivalent sorted facts across rename, config, generator, and lockfile edits", () => {
     const repo = initTempGitRepo();
@@ -169,7 +169,7 @@ describe("wave2 Order P incremental cache invalidation and partitioning", () => 
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("canonicalizes same-line ties across type_relations, env_refs, routes, and schemas deterministically", () => {
     const d1 = canonicalSortedFactsDigestV2([

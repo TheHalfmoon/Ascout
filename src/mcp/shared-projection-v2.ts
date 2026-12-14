@@ -67,8 +67,10 @@ export interface HostPublicationAuthRequestV2 {
 export function buildSharedAssuranceProjectionV2(
   input: SharedProjectionInputV2,
 ): SharedAssuranceProjectionV2 {
-  const pageSize = Math.min(50, Math.max(1, input.page_size ?? 50));
-  const page = Math.max(1, input.page ?? 1);
+  const rawPageSize = input.page_size !== undefined && Number.isFinite(input.page_size) ? Math.trunc(input.page_size) : 50;
+  const pageSize = Math.min(50, Math.max(1, rawPageSize));
+  const rawPage = input.page !== undefined && Number.isFinite(input.page) ? Math.trunc(input.page) : 1;
+  const page = Math.max(1, rawPage);
   const start = (page - 1) * pageSize;
   const pageItems = input.items.slice(start, start + pageSize);
   const stale = input.candidate_head_sha !== input.expected_head_sha;
@@ -78,6 +80,13 @@ export function buildSharedAssuranceProjectionV2(
   if (input.skipped_jobs.length > 0) nonPassReasons.push(`SKIPPED_JOBS:${input.skipped_jobs.join(",")}`);
   if (input.omissions.length > 0) nonPassReasons.push(`OMISSIONS:${input.omissions.length}`);
   if (input.is_non_assurance_plan) nonPassReasons.push("NON_ASSURANCE_PLAN_ONLY");
+
+  const pendingItems = input.items.filter(
+    (i) => i.state === "DISPUTED" || i.state === "STRONGLY_SUPPORTED" || i.state === "EXTERNALLY_UNTESTABLE",
+  );
+  if (pendingItems.length > 0) {
+    nonPassReasons.push(`PENDING_VERIFICATION_ITEMS:${pendingItems.length}`);
+  }
 
   const hasConfirmedBlocking = input.items.some((i) => i.state === "CONFIRMED");
   let status: SharedAssuranceProjectionV2["status"] = "PASS";
@@ -92,7 +101,7 @@ export function buildSharedAssuranceProjectionV2(
   } else if (hasConfirmedBlocking) {
     status = "FAIL";
     conclusion = "failure";
-  } else if (nonPassReasons.length > 0 || input.items.some((i) => i.state === "DISPUTED")) {
+  } else if (nonPassReasons.length > 0) {
     status = "INCOMPLETE";
     conclusion = "action_required";
   }
@@ -135,6 +144,14 @@ export function authorizeHostPublicationV2(req: HostPublicationAuthRequestV2): {
   readonly rejection_reasons: readonly string[];
 } {
   const reasons: string[] = [];
+  if (
+    req.expected_repository.trim().length === 0 ||
+    req.expected_candidate_sha.trim().length === 0 ||
+    req.expected_artifact_digest.trim().length === 0 ||
+    req.expected_nonce.trim().length === 0
+  ) {
+    reasons.push("MISSING_REQUIRED_AUTH_FIELDS");
+  }
   if (req.triggered_by_repo_comment_or_instruction) reasons.push("UNTRUSTED_COMMENT_OR_INSTRUCTION_TRIGGER");
   if (req.actual_repository !== req.expected_repository) reasons.push("REPOSITORY_MISMATCH");
   if (req.actual_event !== req.expected_event) reasons.push("EVENT_MISMATCH_PR_VS_MERGE_GROUP");

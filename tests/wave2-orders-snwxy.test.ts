@@ -112,7 +112,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
   });
 
   it("Order W qualifies isolated browser journeys with durable backend state and secret redaction", () => {
-    const pass = qualifyBrowserJourneyV2({
+    const passInput = {
       build_digest: "b1",
       browser_version: "msedge-130",
       origin: "http://127.0.0.1:4123",
@@ -127,11 +127,12 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
       recovery_ms: 150,
       max_recovery_ms: 2000,
       viewports: [
-        { viewport: "desktop", width: 1280, height: 800, navigation_ok: true, accessibility_violations: 0, visual_diff_ratio: 0, console_error_count: 0, failed_network_requests: 0 },
-        { viewport: "mobile", width: 390, height: 844, navigation_ok: true, accessibility_violations: 0, visual_diff_ratio: 0, console_error_count: 0, failed_network_requests: 0 },
+        { viewport: "desktop" as const, width: 1280, height: 800, navigation_ok: true, accessibility_violations: 0, visual_diff_ratio: 0, console_error_count: 0, failed_network_requests: 0 },
+        { viewport: "mobile" as const, width: 390, height: 844, navigation_ok: true, accessibility_violations: 0, visual_diff_ratio: 0, console_error_count: 0, failed_network_requests: 0 },
       ],
       raw_trace_lines: ["auth header ghp_12345678901234567890123456789012"],
-    });
+    };
+    const pass = qualifyBrowserJourneyV2(passInput);
     expect(pass.passed).toBe(true);
     expect(pass.redacted_traces[0]).not.toContain("ghp_");
 
@@ -158,6 +159,13 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
     expect(navWithoutBackend.failure_reasons).toContain("BACKEND_STATE_UNVERIFIED");
     expect(navWithoutBackend.failure_reasons).toContain("DUAL_VIEWPORT_COVERAGE_MISSING");
     expect(navWithoutBackend.failure_reasons).toContain("VISUAL_DIFF_EXCEEDED:desktop");
+
+    const badThreshold = qualifyBrowserJourneyV2({
+      ...passInput,
+      max_visual_diff_ratio: Number.POSITIVE_INFINITY,
+    });
+    expect(badThreshold.passed).toBe(false);
+    expect(badThreshold.failure_reasons).toContain("INVALID_VISUAL_DIFF_THRESHOLD");
   });
 
   it("Order X separates simulated vs physical mobile cells and enforces Artemis pin + consent", () => {

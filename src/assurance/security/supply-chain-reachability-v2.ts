@@ -93,16 +93,32 @@ export function evaluateSupplyChainReachabilityV2(
     if (!comp.lockfile_present || !comp.artifact_present || comp.installed !== "yes") {
       presenceGaps.push(key);
     }
+    if (
+      comp.referenced === "unknown" ||
+      comp.loaded === "unknown" ||
+      comp.observed === "unknown" ||
+      comp.potentially_reachable === "unknown"
+    ) {
+      blockingReasons.push(`UNKNOWN_REACHABILITY_FACET:${key}`);
+    }
     if (comp.copyleft_or_exception) {
       licenseExceptions.push({ component_key: key, license_id: comp.license_id });
     }
   }
 
   let dbStatus: "FRESH" | "STALE" | "MISSING" = "FRESH";
+  const snapshotNumsOk =
+    Number.isFinite(advisorySnapshot.issued_at_ms) &&
+    Number.isFinite(advisorySnapshot.acquired_at_ms) &&
+    Number.isFinite(advisorySnapshot.max_age_ms) &&
+    Number.isFinite(advisorySnapshot.now_ms) &&
+    advisorySnapshot.max_age_ms >= 0;
   if (!advisorySnapshot.available || advisorySnapshot.db_digest.trim().length === 0) {
     dbStatus = "MISSING";
     blockingReasons.push("ADVISORY_DB_UNAVAILABLE");
   } else if (
+    !snapshotNumsOk ||
+    advisorySnapshot.acquired_at_ms < advisorySnapshot.issued_at_ms ||
     advisorySnapshot.now_ms < advisorySnapshot.issued_at_ms ||
     advisorySnapshot.now_ms - advisorySnapshot.issued_at_ms > advisorySnapshot.max_age_ms
   ) {

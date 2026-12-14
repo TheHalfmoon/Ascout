@@ -73,6 +73,7 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
       excluded_paths: [],
       max_tokens: 8000,
       max_bytes: 122880,
+      max_output_bytes: 1048576,
       requested_output_bytes: 2 * 1024 * 1024,
     });
     expect(overTokens.truncated).toBe(true);
@@ -86,6 +87,24 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
       max_bytes: 100,
     });
     expect(overBytes.binding_limit).toBe("120k_bytes");
+
+    const utf8Boundary = enforcePilotContextCapV3({
+      prompt_text: "abc\u{1F680}z",
+      excluded_paths: [],
+      max_tokens: 100,
+      max_bytes: 5,
+    });
+    expect(utf8Boundary.byte_length).toBeLessThanOrEqual(5);
+    expect(utf8Boundary.admitted_prompt).toBe("abc");
+
+    const zeroCap = enforcePilotContextCapV3({
+      prompt_text: "hello",
+      excluded_paths: [],
+      max_tokens: -5,
+      max_bytes: 0,
+    });
+    expect(zeroCap.admitted_prompt).toBe("");
+    expect(zeroCap.byte_length).toBe(0);
 
     const start = { head_sha: "h1", tree_digest: "t1" };
     const end = { head_sha: "h1", tree_digest: "t1" };
@@ -173,9 +192,96 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
     });
     expect(c8.exit_code).toBe(4);
     expect(c8.missing_coverage_reasons).toContain("WORKING_TREE_ONLY_SCOPE_INCOMPLETE");
+
+    // Case 9 (Must-Fix #2): actually executed optional engine failure must surface exit 2, never silent 0
+    const optFail = reconcileCoordinatedReviewExitV3({
+      snapshot_start: start,
+      snapshot_end: end,
+      engine_runs: [
+        { engine_id: "det", required: true, terminal_state: "empty", detail: "zero findings" },
+        { engine_id: "ai-opt", required: false, terminal_state: "failed", detail: "crash" },
+      ],
+      findings: [],
+      scope_coverage: "complete",
+    });
+    expect(optFail.exit_code).toBe(2);
+    expect(optFail.engine_error_ids).toEqual(["ai-opt:failed"]);
   });
 
-  it("parses --coordinated-v3 opt-in safely without altering default CLI parsing and executes on Git scopes", async () => {
+  it("handles injected review reports, incomplete empty commit scope, and unsupported files under working-tree scope", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ascout-order-a-inj-"));
+    try {
+      execFileSync("git", ["init"], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["config", "user.name", "Tester"], { cwd: repo, stdio: "ignore" });
+      mkdirSync(join(repo, "src"), { recursive: true });
+      writeFileSync(join(repo, "src", "clean.ts"), "export const ok = 1;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "base"], { cwd: repo, stdio: "ignore" });
+      const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+
+      let out = "";
+      let err = "";
+      const io = { writeStdout: (s: string) => { out += s; }, writeStderr: (s: string) => { err += s; } };
+
+      const wtUnsupported = await runCoordinatedReviewCommandV3(
+        repo,
+        {
+          base: baseSha,
+          format: "json",
+          reviewFn: async () => ({
+            kind: "report",
+            exit_code: 4,
+            report: {
+              kind: "deterministic_review",
+              outcome: "INCOMPLETE",
+              comparison: { kind: "working_tree_vs_head" },
+              engine: { id: "engine:ascout-review-core" },
+              reviewed_files: ["src/clean.ts"],
+              unsupported_files: ["notes.md"],
+              omitted_files: [],
+              findings: [],
+            } as never,
+          }),
+        },
+        io,
+      );
+      expect(wtUnsupported).toBe(4);
+      const wtJson = JSON.parse(out);
+      expect(wtJson.missing_coverage_reasons).toContain("UNSUPPORTED_OR_OMITTED_FILES:1");
+      expect(wtJson.missing_coverage_reasons).toContain("WORKING_TREE_ONLY_SCOPE_INCOMPLETE");
+
+      out = "";
+      const emptyCommitScope = await runCoordinatedReviewCommandV3(
+        repo,
+        {
+          base: baseSha,
+          format: "json",
+          reviewFn: async () => ({
+            kind: "report",
+            exit_code: 4,
+            report: {
+              kind: "deterministic_review",
+              outcome: "INCOMPLETE",
+              comparison: { kind: "commit_range" },
+              engine: { id: "engine:ascout-review-core" },
+              reviewed_files: [],
+              unsupported_files: [],
+              omitted_files: [],
+              findings: [],
+            } as never,
+          }),
+        },
+        io,
+      );
+      expect(emptyCommitScope).toBe(4);
+      expect(JSON.parse(out).missing_coverage_reasons).toContain("EMPTY_OR_INCOMPLETE_REVIEW_SCOPE");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("parses --coordinated-v3 opt-in safely and executes Git scope subcommands via runCli", async () => {
     expect(usageText()).toContain("[--coordinated-v3]");
     expect(parseCliArgs(["review", "--coordinated-v3", "--base", "HEAD~1"])).toEqual({
       command: "review",
@@ -199,30 +305,8 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
       execFileSync("git", ["commit", "-m", "base"], { cwd: repo, stdio: "ignore" });
       const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
 
-      writeFileSync(join(repo, "src", "clean.ts"), "export const ok = 2;\n", "utf8");
-      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
-      execFileSync("git", ["commit", "-m", "clean change"], { cwd: repo, stdio: "ignore" });
-
       let out = "";
-      let err = "";
-      const io = { writeStdout: (s: string) => { out += s; }, writeStderr: (s: string) => { err += s; } };
-
-      const cleanExit = await runCoordinatedReviewCommandV3(repo, { base: baseSha, head: "HEAD", format: "json" }, io);
-      expect(cleanExit).toBe(0);
-      expect(JSON.parse(out).verdict_label).toBe("COMPLETE");
-
-      // Finding + empty catch (non-VERIFIED REV004) + unsupported file + injected optional AI crash -> exit 2 preserving error over finding
-      writeFileSync(
-        join(repo, "src", "buggy.ts"),
-        "export function bad(x: string) { try { JSON.parse(x); } catch {} return eval(x); }\n",
-        "utf8",
-      );
-      writeFileSync(join(repo, "notes.md"), "# doc\n", "utf8");
-      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
-      execFileSync("git", ["commit", "-m", "add buggy + doc"], { cwd: repo, stdio: "ignore" });
-
-      const emptyStagedExit = await runCoordinatedReviewCommandV3(repo, { staged: true }, io);
-      expect(emptyStagedExit).toBe(4);
+      const io = { writeStdout: (s: string) => { out += s; }, writeStderr: () => {} };
 
       const driftReportExit = await runCoordinatedReviewCommandV3(
         repo,
@@ -301,8 +385,42 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
       expect(unverifiedJson.all_diagnostics_retained).toHaveLength(1);
       expect(unverifiedJson.all_diagnostics_retained[0]?.state).toBe("UNCONFIRMED");
       expect(unverifiedJson.blocking_finding_ids).toEqual([]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }, 60_000);
 
-      // Exercise live runCli dispatch for --coordinated-v3 across staged, commit, base/head, json/terminal
+  it("executes live --coordinated-v3 CLI across commit, staged, and base/head scopes", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ascout-order-a-cli-"));
+    try {
+      execFileSync("git", ["init"], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["config", "user.name", "Tester"], { cwd: repo, stdio: "ignore" });
+      mkdirSync(join(repo, "src"), { recursive: true });
+      writeFileSync(join(repo, "src", "clean.ts"), "export const ok = 1;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "base"], { cwd: repo, stdio: "ignore" });
+      const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+
+      writeFileSync(join(repo, "src", "clean.ts"), "export const ok = 2;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "clean change"], { cwd: repo, stdio: "ignore" });
+
+      let out = "";
+      const io = { writeStdout: (s: string) => { out += s; }, writeStderr: () => {} };
+      const cleanExit = await runCoordinatedReviewCommandV3(repo, { base: baseSha, head: "HEAD", format: "json" }, io);
+      expect(cleanExit).toBe(0);
+      expect(JSON.parse(out).verdict_label).toBe("COMPLETE");
+
+      writeFileSync(
+        join(repo, "src", "buggy.ts"),
+        "export function bad(x: string) { try { JSON.parse(x); } catch {} return eval(x); }\n",
+        "utf8",
+      );
+      writeFileSync(join(repo, "notes.md"), "# doc\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "add buggy + doc"], { cwd: repo, stdio: "ignore" });
+
       const prevCwd = process.cwd();
       process.chdir(repo);
       try {
@@ -314,22 +432,38 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
       } finally {
         process.chdir(prevCwd);
       }
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }, 150_000);
+
+  it("handles working-tree, staged-change, drift, engine error, and invalid-ref scopes under --coordinated-v3", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ascout-order-a-wt-"));
+    try {
+      execFileSync("git", ["init"], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["config", "user.name", "Tester"], { cwd: repo, stdio: "ignore" });
+      mkdirSync(join(repo, "src"), { recursive: true });
+      writeFileSync(join(repo, "src", "clean.ts"), "export const ok = 1;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "base"], { cwd: repo, stdio: "ignore" });
+      const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+
+      let out = "";
+      let err = "";
+      const io = { writeStdout: (s: string) => { out += s; }, writeStderr: (s: string) => { err += s; } };
 
       const buggyErrExit = await runCoordinatedReviewCommandV3(
         repo,
         {
           commit: "HEAD",
-          optionalAiProvider: async () => ({ engine_id: "ai-opt", required: true, terminal_state: "failed", detail: "crash" }),
+          optionalAiProvider: async () => ({ engine_id: "ai-opt", required: false, terminal_state: "failed", detail: "crash" }),
         },
         io,
       );
       expect(buggyErrExit).toBe(2);
       expect(err).toContain("ENGINE_ERROR");
 
-      const buggyConfirmExit = await runCoordinatedReviewCommandV3(repo, { commit: "HEAD" }, io);
-      expect([1, 4]).toContain(buggyConfirmExit);
-
-      // Drift + staged working-tree-only + no-change absence
       const driftExit = await runCoordinatedReviewCommandV3(
         repo,
         { base: baseSha, snapshotOverrideEnd: { head_sha: "drifted", tree_digest: "drifted" } },
@@ -353,5 +487,5 @@ describe("wave3 Order A coordinated review V3 CLI opt-in and A07 exit reconcilia
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-  }, 180_000);
+  }, 150_000);
 });

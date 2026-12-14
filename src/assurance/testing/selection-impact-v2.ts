@@ -62,7 +62,11 @@ export function evaluateConservativeSelectionImpactV2(
   const candidateSelectedSet = new Set(input.candidate_selected_tests);
   const candidateFailSet = new Set(input.candidate_failing_tests);
   const fullDiscoveredSet = new Set(input.full_suite_discovered_tests);
-  const proofMap = new Map(input.exclusion_proofs.map((p) => [p.test_id, p]));
+  const proofMap = new Map(
+    input.exclusion_proofs
+      .filter((p) => p.reason.trim().length > 0 && p.independent_check.trim().length > 0)
+      .map((p) => [p.test_id, p]),
+  );
 
   for (const testId of fullDiscoveredSet) {
     if (!candidateSelectedSet.has(testId) && !proofMap.has(testId)) {
@@ -70,12 +74,13 @@ export function evaluateConservativeSelectionImpactV2(
     }
   }
 
-  const missedFailures = input.full_suite_failing_tests
+  const uniqueFullFails = Array.from(new Set(input.full_suite_failing_tests));
+  const missedFailures = uniqueFullFails
     .filter((t) => !candidateFailSet.has(t))
     .sort();
 
   const narrowingSuspended = missedFailures.length > 0;
-  const nFails = input.full_suite_failing_tests.length;
+  const nFails = uniqueFullFails.length;
   const upperBound95 =
     nFails > 0 && missedFailures.length === 0
       ? Number((1 - Math.pow(0.05, 1 / nFails)).toFixed(6))
@@ -85,7 +90,7 @@ export function evaluateConservativeSelectionImpactV2(
   if (narrowingSuspended) {
     status = "SUSPENDED";
     omissionReasons.push(`NARROWING_SUSPENDED_MISSED_FAILURES:${missedFailures.join(",")}`);
-  } else if (omissionReasons.length > 0 || input.trigger_categories.length === 0) {
+  } else if (omissionReasons.length > 0 || input.trigger_categories.length === 0 || fullDiscoveredSet.size === 0) {
     status = "INCOMPLETE";
   }
 
