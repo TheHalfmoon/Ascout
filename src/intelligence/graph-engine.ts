@@ -77,7 +77,14 @@ export function resolveModulePathV1(
   specifier: string,
   recordByPath: ReadonlyMap<string, FileIndexRecordV1>,
   resolutionIndex?: ModuleResolutionIndexV1,
+  compilerTargets?: ReadonlyMap<string, string>,
 ): string | null {
+  if (compilerTargets !== undefined) {
+    const compilerTarget = compilerTargets.get(`${fromFile}\0${specifier}`);
+    if (compilerTarget !== undefined && recordByPath.has(compilerTarget)) {
+      return compilerTarget;
+    }
+  }
   const fromDir = posix.dirname(fromFile);
   if (specifier.startsWith(".")) {
     const candidatesRaw: string[] = [];
@@ -130,7 +137,10 @@ function addToArrayMap<K, V>(map: Map<K, V[]>, key: K, value: V): void {
  * Constructs all 6 typed repository intelligence graphs (`import`, `call`, `type`, `test`,
  * `config`, and `api_schema`) and reverse-dependency adjacency maps from indexed files.
  */
-export function buildRepoIntelligenceGraphV1(records: readonly FileIndexRecordV1[]): RepoIntelligenceGraphV1 {
+export function buildRepoIntelligenceGraphV1(
+  records: readonly FileIndexRecordV1[],
+  options: { readonly compilerTargets?: ReadonlyMap<string, string> } = {},
+): RepoIntelligenceGraphV1 {
   const recordByPath = new Map<string, FileIndexRecordV1>();
   const exportOwners = new Map<string, string[]>();
   const envOwners = new Map<string, { readonly file: string; readonly name: string }[]>();
@@ -165,7 +175,13 @@ export function buildRepoIntelligenceGraphV1(records: readonly FileIndexRecordV1
   for (const rec of records) {
     const resolvedImportTargets = new Map<string, string>();
     for (const imp of rec.imports) {
-      const target = resolveModulePathV1(rec.path, imp.specifier, recordByPath, resolutionIndex);
+      const target = resolveModulePathV1(
+        rec.path,
+        imp.specifier,
+        recordByPath,
+        resolutionIndex,
+        options.compilerTargets,
+      );
       if (target === null || target === rec.path) continue;
       const edge: GraphEdgeV1 = {
         kind: "import",
