@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { basename, extname } from "node:path";
 
 import {
@@ -237,13 +238,15 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
     detail: `ingested=${stage4Count}.`,
   });
 
-  // Stage 5: Optional AI advisory candidates (strictly non-authoritative)
+  // Stage 5: Optional AI advisory candidates (strictly non-authoritative, shared-prompt lineage bound)
   const aiCount = input.aiCandidates?.length ?? 0;
+  const runPromptLineageId = `prompt:run:${createHash("sha256").update(`${input.snapshotStart.head_sha}\0${input.snapshotStart.tree_digest}`, "utf8").digest("hex").slice(0, 16)}`;
   for (const ai of input.aiCandidates ?? []) {
     candidates.push({
       ...ai,
       source_kind: "ai_advisory",
       validation_hint: "ADVISORY",
+      prompt_lineage_id: ai.prompt_lineage_id ?? runPromptLineageId,
     });
   }
   stages.push({
@@ -253,10 +256,15 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
     detail: `candidates=${aiCount}.`,
   });
 
-  // Stages 6–7: Verification state machine, clustering & calibration
+  // Stages 6–7: Verification state machine (with Order V lineage reducer), clustering & calibration
   const verified = verifyAndClusterFindingsV3(candidates, {
     fileContents,
     verifiedLockfilePaths,
+    enforceLineageOrderV: true,
+    lineageContext: {
+      head_sha: input.snapshotStart.head_sha,
+      tree_digest: input.snapshotStart.tree_digest,
+    },
     ...(blastRadius === undefined ? {} : { blastRadius }),
     ...(input.gitHistory === undefined ? {} : { gitHistory: input.gitHistory }),
   });

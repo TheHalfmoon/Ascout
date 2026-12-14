@@ -4,7 +4,7 @@ import {
   sanitizeAssuranceErrorV1,
   sanitizeAssuranceTextV1,
 } from "../assurance/verify/claim-verifier.js";
-import { composeSourceState } from "../check.js";
+import { composeDriftCheckSourceState, composeSourceState } from "../check.js";
 import { canonicalRepositoryRoot } from "../discovery.js";
 import {
   listEvidenceManifestsV1,
@@ -157,6 +157,7 @@ export async function evaluateReleaseReadinessV1(
   refuseUnsupportedRepository(canonicalRoot);
 
   const readSource = options.readSourceState ?? composeSourceState;
+  const readEndSource = options.readSourceState ?? composeDriftCheckSourceState;
   const startSource = readSource(canonicalRoot);
   const startEvidenceSource: EvidenceSourceIdentityV1 = {
     head_sha: startSource.head_sha,
@@ -167,7 +168,7 @@ export async function evaluateReleaseReadinessV1(
   const sourceIdentity = `${startSource.head_sha}:${startSource.tree_digest}`;
 
   const listed = listEvidenceManifestsV1(canonicalRoot);
-  const storeVerify = verifyEvidenceV1(canonicalRoot, "all");
+  const storeVerify = verifyEvidenceV1(canonicalRoot, "all", { listed });
   const statusById = new Map<string, string>(storeVerify.items.map((item) => [item.evidence_id, item.status]));
   const storeTampered = storeVerify.status === "TAMPERED";
 
@@ -292,7 +293,7 @@ export async function evaluateReleaseReadinessV1(
     stability.push(makeStabilityEntry(sourceIdentity, domain, "insufficient-evidence"));
   }
 
-  const endSource = readSource(canonicalRoot);
+  const endSource = readEndSource(canonicalRoot);
   if (hasSourceDriftedV1(startSource, endSource)) {
     const driftResidual = renderResidualRisk({
       source_id: sourceIdentity,

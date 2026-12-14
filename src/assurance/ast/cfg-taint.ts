@@ -1,13 +1,14 @@
 import { extname } from "node:path";
 
-export type TaintRuleIdV1 = "TAINT001" | "TAINT002" | "TAINT003" | "TAINT004" | "TAINT005";
+export type TaintRuleIdV1 = "TAINT001" | "TAINT002" | "TAINT003" | "TAINT004" | "TAINT005" | "TAINT006";
 export type CfgRuleIdV1 = "CFG001" | "CFG002";
 export type TaintSinkKindV1 =
   | "sql_injection"
   | "command_injection"
   | "code_injection"
   | "xss_html"
-  | "path_traversal";
+  | "path_traversal"
+  | "ssrf";
 
 export interface TaintStepV1 {
   readonly kind: "source" | "propagate" | "sink";
@@ -77,13 +78,73 @@ const XSS_SINK_RE = new RegExp(
 );
 
 const SQL_SINK_RE = /\.\s*(?:query|execute|raw)\s*\((.+)/u;
-const PATH_SINK_RE = /\b(?:fs\.)?(?:readFileSync|readFile|writeFileSync|writeFile|open)\s*\((.+)/u;
+const PATH_SINK_RE = /\b(?:fs\.)?(?:readFileSync|readFile|writeFileSync|writeFile|createReadStream|open)\s*\((.+)/u;
+const SSRF_SINK_RE =
+  /(?<![.\w$])(?:fetch|axios\.(?:get|post|put|delete|patch|request)|https?\.request|requests\.(?:get|post|put|request)|urllib\.request\.urlopen)\s*\((.+)/u;
+
+const NON_TAINT_PARAM_RE = /^(?:_|self|cls|db|conn|pool|client|store|cache|ctx|req|res|request|response|cb|callback|next|err|error|env|logger|container|el|element|options|opts|cfg|config)$/iu;
+
+function extractFunctionParamNames(code: string, isPython: boolean): string[] | null {
+  let rawParams: string | null = null;
+  if (!isPython) {
+    const fnMatch = /^(?:export\s+)?(?:async\s+)?function\s+\w+\s*\(([^)]*)\)/u.exec(code);
+    const arrowMatch = /^(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s+)?\(([^)]*)\)\s*(?::[^=]*)?=>/u.exec(code);
+    rawParams = fnMatch?.[1] ?? arrowMatch?.[1] ?? null;
+  } else {
+    const defMatch = /^(?:async\s+)?def\s+\w+\s*\(([^)]*)\)/u.exec(code);
+    rawParams = defMatch?.[1] ?? null;
+  }
+  if (rawParams === null) return null;
+  const params: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i <= rawParams.length; i += 1) {
+    const ch = rawParams[i] ?? ",";
+    if (ch === "(" || ch === "{" || ch === "[" || ch === "<") depth += 1;
+    else if (ch === ")" || ch === "}" || ch === "]" || ch === ">") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      const part = rawParams.slice(start, i).trim();
+      start = i + 1;
+      if (part.length === 0) continue;
+      // Ignore callback/object-typed parameters like `parseFn: (...) => ...` or `store: { ... }`
+      if (/:\s*(?:\(|function\b|\{|Promise<|number\b|boolean\b)/iu.test(part)) continue;
+      const ident = /^([A-Za-z_$][\w$]*)/u.exec(part)?.[1];
+      if (ident !== undefined && !NON_TAINT_PARAM_RE.test(ident) && !ident.startsWith("_")) {
+        params.push(ident);
+      }
+    }
+  }
+  return params;
+}
+
+interface TaintTrackEntry {
+  readonly kind: "external_source" | "param_string";
+  readonly dynamicStringBuilt: boolean;
+  readonly steps: readonly TaintStepV1[];
+}
+
+function functionHasPathContainmentGuard(fnText: string): boolean {
+  return (
+    (/\brelative\s*\(/u.test(fnText) && /startsWith\s*\(\s*["']\.\.["']\s*\)|isAbsolute\s*\(/u.test(fnText)) ||
+    /\bos\.path\.commonpath\s*\(/u.test(fnText) ||
+    /\b(?:assertOutsideRepositoryV1|validateContainedClaimPathV1|resolveSafePath|realpathSync|realpath)\b/u.test(fnText)
+  );
+}
+
+function functionHasSsrfHostGuard(fnText: string): boolean {
+  return (
+    /\bnew\s+URL\s*\(/u.test(fnText) ||
+    /\burlparse\s*\(/u.test(fnText) ||
+    /\b(?:allowedHosts|allowlist|isLoopback|ALLOWED_HOSTS|hostname\b)/u.test(fnText)
+  );
+}
 
 interface SinkSpec {
   readonly rule_id: TaintRuleIdV1;
   readonly sink_kind: TaintSinkKindV1;
   readonly matchExpr: (codeLine: string, isPython: boolean) => string | null;
-  readonly isSafeCall: (expr: string, rawLine: string) => boolean;
+  readonly isSafeCall: (expr: string, rawLine: string, fnContext: string) => boolean;
+  readonly requireDynamicSqlOrSourceForParam?: boolean;
   readonly message: string;
   readonly remediation: string;
 }
@@ -104,6 +165,7 @@ const SINK_SPECS: readonly SinkSpec[] = [
       const hasFormatConcat = /\$\{|\+|["']\s*%|^\s*f["']/iu.test(rawLine) || /\(\s*f["']/iu.test(rawLine);
       return !hasFormatConcat && /,\s*[[(]/u.test(rawLine) && !SOURCE_EXPR_RE.test(expr.split(",")[0]!);
     },
+    requireDynamicSqlOrSourceForParam: true,
     message: "Untrusted user input reaches SQL execution without parameterized bindings.",
     remediation: "Use parameterized prepared queries with placeholder bindings instead of string interpolation or concatenation.",
   },
@@ -118,7 +180,14 @@ const SINK_SPECS: readonly SinkSpec[] = [
       }
       return captured;
     },
-    isSafeCall: (expr) => /\bshlex\.quote\s*\(/u.test(expr),
+    isSafeCall: (expr, rawLine, fnContext) => {
+      if (/\bshlex\.quote\s*\(/u.test(expr)) return true;
+      // Ignore JS/TS regex `.exec(...)` when child_process is not imported in file.
+      if (/\bexec\s*\(/u.test(rawLine) && !/\bchild_process\b/u.test(fnContext) && !/\bos\.system|subprocess\./u.test(rawLine)) {
+        return true;
+      }
+      return false;
+    },
     message: "Tainted input reaches shell command execution sink.",
     remediation: "Avoid shell interpolation; pass an explicit argument array with shell disabled.",
   },
@@ -142,9 +211,22 @@ const SINK_SPECS: readonly SinkSpec[] = [
     rule_id: "TAINT005",
     sink_kind: "path_traversal",
     matchExpr: (line) => matchRegexCapture(line, PATH_SINK_RE),
-    isSafeCall: (expr) => PATH_SANITIZER_RE.test(expr),
+    isSafeCall: (expr, _rawLine, fnContext) => PATH_SANITIZER_RE.test(expr) || functionHasPathContainmentGuard(fnContext),
+    requireDynamicSqlOrSourceForParam: true,
     message: "User-controlled path reaches filesystem read/write sink without basename or root confinement.",
     remediation: "Canonicalize the path with path.basename/realpath and enforce containment under a fixed base directory.",
+  },
+  {
+    rule_id: "TAINT006",
+    sink_kind: "ssrf",
+    matchExpr: (line) => matchRegexCapture(line, SSRF_SINK_RE),
+    isSafeCall: (expr, _rawLine, fnContext) => {
+      const firstArg = expr.split(",")[0]?.trim() ?? "";
+      if (/^["']https?:\/\//u.test(firstArg) && !/\$\{|\+/u.test(firstArg)) return true;
+      return functionHasSsrfHostGuard(fnContext);
+    },
+    message: "Unvalidated URL parameter or request value reaches outbound network request without host allowlist.",
+    remediation: "Parse with new URL(), validate scheme (https/http), and enforce an explicit hostname/IP allowlist.",
   },
 ];
 
@@ -175,18 +257,19 @@ function escapeRegExp(literal: string): string {
 
 function findReferencedTaintedVar(
   rhs: string,
-  tainted: ReadonlyMap<string, readonly TaintStepV1[]>,
-): readonly [string, readonly TaintStepV1[]] | null {
-  for (const [varName, steps] of tainted) {
+  tainted: ReadonlyMap<string, TaintTrackEntry>,
+): readonly [string, TaintTrackEntry] | null {
+  for (const [varName, entry] of tainted) {
     const re = new RegExp(`(?<![.\\w$])${escapeRegExp(varName)}(?![\\w$])`, "u");
-    if (re.test(rhs)) return [varName, steps];
+    if (re.test(rhs)) return [varName, entry];
   }
   return null;
 }
 
-function scanTaintFlows(rawLines: readonly string[], codeLines: readonly string[], isPython: boolean): TaintFlowFindingV1[] {
-  const tainted = new Map<string, readonly TaintStepV1[]>();
+function scanTaintFlows(fullSource: string, rawLines: readonly string[], codeLines: readonly string[], isPython: boolean): TaintFlowFindingV1[] {
+  const tainted = new Map<string, TaintTrackEntry>();
   const findings: TaintFlowFindingV1[] = [];
+  let currentFnSlice = fullSource;
 
   for (let i = 0; i < codeLines.length; i += 1) {
     const lineNo = i + 1;
@@ -194,20 +277,29 @@ function scanTaintFlows(rawLines: readonly string[], codeLines: readonly string[
     const raw = rawLines[i]!;
     if (code.length === 0) continue;
 
-    // Reset intra-procedural scope cleanly when entering a function or Python method/def.
-    if (
-      (!isPython && /^(?:export\s+)?(?:async\s+)?function\s+\w+\s*\(/u.test(code)) ||
-      (isPython && /^(?:async\s+)?def\s+\w+\s*\(/u.test(code))
-    ) {
+    // Reset intra-procedural scope cleanly when entering a function or Python method/def, seeding safe param candidates.
+    const fnParams = extractFunctionParamNames(code, isPython);
+    if (fnParams !== null) {
       tainted.clear();
+      currentFnSlice = rawLines.slice(i, Math.min(rawLines.length, i + 80)).join("\n");
+      for (const param of fnParams) {
+        tainted.set(param, {
+          kind: "param_string",
+          dynamicStringBuilt: false,
+          steps: [{ kind: "source", line: lineNo, symbol: param, snippet: raw.trim().slice(0, 120) }],
+        });
+      }
       continue;
     }
 
     // Check sinks on the current statement against direct sources or tracked tainted variables.
     const argInspectText = /`[^`]*\$\{|[fF]["'][^"']*\{/u.test(raw) ? raw : code;
+    const fnPlusFileContext = `${/\bchild_process\b/u.test(fullSource) ? "import 'child_process';\n" : ""}${currentFnSlice}`;
     for (const spec of SINK_SPECS) {
       const expr = spec.matchExpr(argInspectText, isPython);
-      if (expr === null || spec.isSafeCall(expr, raw)) continue;
+      if (expr === null || spec.isSafeCall(expr, raw, fnPlusFileContext)) continue;
+      const firstArgText = expr.split(",")[0] ?? expr;
+      const inlineDynamicExpr = /\$\{|\+|["']\s*%|^\s*f["']|\(\s*f["']/iu.test(firstArgText);
 
       if (SOURCE_EXPR_RE.test(expr)) {
         const steps: readonly TaintStepV1[] = [
@@ -230,17 +322,26 @@ function scanTaintFlows(rawLines: readonly string[], codeLines: readonly string[
 
       const hit = findReferencedTaintedVar(expr, tainted);
       if (hit !== null) {
-        const [varName, prevSteps] = hit;
+        const [varName, entry] = hit;
+        // For parameter-seeded SQL or path sinks, require actual dynamic string/join construction to avoid static FPs.
+        if (
+          spec.requireDynamicSqlOrSourceForParam === true &&
+          entry.kind === "param_string" &&
+          !entry.dynamicStringBuilt &&
+          !inlineDynamicExpr
+        ) {
+          continue;
+        }
         const steps: readonly TaintStepV1[] = [
-          ...prevSteps,
+          ...entry.steps,
           { kind: "sink", line: lineNo, symbol: varName, snippet: raw.trim().slice(0, 120) },
         ];
         findings.push({
           rule_id: spec.rule_id,
           severity: "high",
-          validation_status: "VERIFIED",
+          validation_status: entry.kind === "external_source" || inlineDynamicExpr || entry.dynamicStringBuilt ? "VERIFIED" : "LIKELY",
           line: lineNo,
-          source_line: prevSteps[0]!.line,
+          source_line: entry.steps[0]!.line,
           sink_kind: spec.sink_kind,
           steps,
           message: spec.message,
@@ -255,16 +356,36 @@ function scanTaintFlows(rawLines: readonly string[], codeLines: readonly string[
       const rhsInspect = raw.slice(raw.indexOf("=") + 1).replace(SANITIZED_EXPR_STRIP_RE, "");
       const codeRhsClean = assigned.rhs.replace(SANITIZED_EXPR_STRIP_RE, "");
       const sourceInspect = isPython && /[fF]["'][^"']*\{/u.test(rhsInspect) ? rhsInspect.split("#")[0]! : codeRhsClean;
+      const dynamicBuilt = /\$\{|\+|[fF]["'][^"']*\{|\b(?:join|resolve)\s*\(/u.test(rhsInspect);
       if (SOURCE_EXPR_RE.test(sourceInspect)) {
         for (const v of assigned.vars) {
-          tainted.set(v, [{ kind: "source", line: lineNo, symbol: v, snippet: raw.trim().slice(0, 120) }]);
+          tainted.set(v, {
+            kind: "external_source",
+            dynamicStringBuilt: dynamicBuilt,
+            steps: [{ kind: "source", line: lineNo, symbol: v, snippet: raw.trim().slice(0, 120) }],
+          });
         }
       } else {
         const ref = findReferencedTaintedVar(rhsInspect, tainted);
         if (ref !== null) {
-          const [, prevSteps] = ref;
+          const [refVar, prevEntry] = ref;
+          const escRefVar = escapeRegExp(refVar);
+          // Only mark join/resolve as dynamic path construction when a fixed literal root joins an untrusted variable (prevents FPs on join(ws, ".ascout")).
+          const hasLiteralRootDynamicJoin = new RegExp(
+            `(?:\\b(?:path\\.|os\\.path\\.)?(?:join|resolve)\\s*\\(\\s*["'][^"']+["']\\s*,\\s*[^)"'\`]*\\b${escRefVar}\\b|["'\`][^"'\`]*(?:\\/|\\\\\\\\)\\$\\{${escRefVar}\\})`,
+            "u",
+          ).test(rhsInspect);
+          const paramDynamic =
+            (/\$\{|\+|[fF]["'][^"']*\{/u.test(rhsInspect) && !/\bJSON\.stringify\b/u.test(rhsInspect)) ||
+            hasLiteralRootDynamicJoin;
+          // For path-like prefixes (`${lockPath}.tmp`), require explicit literal-root join or path interpolation rather than filename suffixing.
+          const isPathVarSuffixOnly = /(?:dir|root|base|path|lock|file)/iu.test(refVar) && !hasLiteralRootDynamicJoin;
           for (const v of assigned.vars) {
-            tainted.set(v, [...prevSteps, { kind: "propagate", line: lineNo, symbol: v, snippet: raw.trim().slice(0, 120) }]);
+            tainted.set(v, {
+              kind: prevEntry.kind,
+              dynamicStringBuilt: prevEntry.dynamicStringBuilt || (isPathVarSuffixOnly ? hasLiteralRootDynamicJoin : paramDynamic),
+              steps: [...prevEntry.steps, { kind: "propagate", line: lineNo, symbol: v, snippet: raw.trim().slice(0, 120) }],
+            });
           }
         } else {
           for (const v of assigned.vars) tainted.delete(v);
@@ -364,7 +485,7 @@ export function analyzeCfgAndTaintV1(
   const rawLines = source.split("\n");
   const codeLines = strippedSource.split("\n");
   return {
-    taint_flows: scanTaintFlows(rawLines, codeLines, isPython),
+    taint_flows: scanTaintFlows(source, rawLines, codeLines, isPython),
     cfg_defects: scanCfgDefects(codeLines, isPython),
   };
 }

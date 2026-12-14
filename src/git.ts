@@ -1386,8 +1386,12 @@ function readUntrackedOutput(repositoryRoot: string): Buffer {
   );
 }
 
-function collectTreeDigestV1(repositoryRoot: string): TreeDigestV1 {
-  const head = readGitHeadStateInternal(repositoryRoot, defaultGitCommandRunner, false).head_sha;
+function collectTreeDigestV1(
+  repositoryRoot: string,
+  includeFullHeadState = false,
+): { readonly tree: TreeDigestV1; readonly headState?: GitHeadState } {
+  const headState = readGitHeadStateInternal(repositoryRoot, defaultGitCommandRunner, includeFullHeadState);
+  const head = headState.head_sha;
   const index = readIndexEntries(repositoryRoot);
   const untrackedOutput = readUntrackedOutput(repositoryRoot);
   const attributes = inspectGitAttributesAndRefuseFilters(repositoryRoot, index, untrackedOutput);
@@ -1397,7 +1401,10 @@ function collectTreeDigestV1(repositoryRoot: string): TreeDigestV1 {
     : collectUnstagedEntries(pass, index, attributes, readGitCoreWorktreeConfig(repositoryRoot));
   const untracked = parseUntrackedEntries(pass, untrackedOutput);
 
-  return treeDigestV1FromState({ head, index, unstaged, untracked });
+  return {
+    tree: treeDigestV1FromState({ head, index, unstaged, untracked }),
+    ...(includeFullHeadState ? { headState } : {}),
+  };
 }
 
 function sameTreeDigestObservation(left: TreeDigestV1, right: TreeDigestV1): boolean {
@@ -1407,13 +1414,33 @@ function sameTreeDigestObservation(left: TreeDigestV1, right: TreeDigestV1): boo
     left.included_untracked_count === right.included_untracked_count;
 }
 
+export function readHeadAndTreeDigestV1(
+  repositoryRoot: string,
+  options: { readonly singlePass?: boolean } = {},
+): { readonly head: GitHeadState; readonly tree: TreeDigestV1 } {
+  const canonicalRoot = canonicalTreeDigestRepositoryRoot(repositoryRoot);
+  if (options.singlePass === true) {
+    const single = collectTreeDigestV1(canonicalRoot, true);
+    return { head: single.headState!, tree: single.tree };
+  }
+  const first = collectTreeDigestV1(canonicalRoot, true);
+  const second = collectTreeDigestV1(canonicalRoot, false);
+  if (!sameTreeDigestObservation(first.tree, second.tree)) {
+    throw new GitIdentityError(
+      "git_metadata_error",
+      "source changed during tree-digest collection; refusing a mixed-state digest",
+    );
+  }
+  return { head: first.headState!, tree: second.tree };
+}
+
 export function readTreeDigestV1(repositoryRoot: string): TreeDigestV1 {
   // Resolve the repository root once so a caller-provided symlink cannot retarget the Git cwd
   // between the two complete observations. Both observations enforce filter refusal and read
   // working-tree files directly via single-open descriptors without spawning Git worktree readers.
   const canonicalRoot = canonicalTreeDigestRepositoryRoot(repositoryRoot);
-  const first = collectTreeDigestV1(canonicalRoot);
-  const second = collectTreeDigestV1(canonicalRoot);
+  const first = collectTreeDigestV1(canonicalRoot, false).tree;
+  const second = collectTreeDigestV1(canonicalRoot, false).tree;
   if (!sameTreeDigestObservation(first, second)) {
     throw new GitIdentityError(
       "git_metadata_error",

@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { defaultRunSafeGitBufferV2 } from "../review/git-review-scope.js";
 
 import { redactSecretMarkers } from "../../browser/secret-markers.js";
-import { composeSourceState } from "../../check.js";
+import { composeDriftCheckSourceState, composeSourceState } from "../../check.js";
 import { redactLocalPathFromError } from "../../command-functions.js";
 import { canonicalRepositoryRoot } from "../../discovery.js";
 import { isValidSha256HexV1, readBoundedRegularFileV1, redactEvidenceTextV1, sha256HexV1 } from "../../evidence/cas-store.js";
@@ -807,6 +807,7 @@ export async function verifyClaimsV1(
   const safeClaimsRel = sanitizeAssuranceTextV1(claimsCheck.pathRel, canonicalRoot);
 
   const readSource = options.readSourceState ?? composeSourceState;
+  const readEndSource = options.readSourceState ?? composeDriftCheckSourceState;
   const readCas = options.readCasObject ?? getCasObjectV1;
   const startSource = readSource(canonicalRoot);
   const startEvidenceSource: EvidenceSourceIdentityV1 = {
@@ -832,7 +833,7 @@ export async function verifyClaimsV1(
   const gitRef = `git:working-tree-comparison:${startSource.head_sha}:${startSource.tree_digest}`;
 
   const listed = listEvidenceManifestsV1(canonicalRoot);
-  const verifiedStore = verifyEvidenceV1(canonicalRoot, "all");
+  const verifiedStore = verifyEvidenceV1(canonicalRoot, "all", { listed });
   const statusById = new Map<string, string>(verifiedStore.items.map((item) => [item.evidence_id, item.status]));
   const storeTampered = verifiedStore.status === "TAMPERED";
 
@@ -2017,7 +2018,7 @@ export async function verifyClaimsV1(
   }
 
   const agent = manifest.agent === undefined ? null : sanitizeAssuranceTextV1(manifest.agent, canonicalRoot);
-  const endSource = readSource(canonicalRoot);
+  const endSource = readEndSource(canonicalRoot);
   if (hasSourceDriftedV1(startSource, endSource)) {
     return {
       schema_version: CLAIM_VERIFY_SCHEMA_VERSION,

@@ -762,6 +762,117 @@ function reviewJsTsFile(
       });
     }
 
+    // REV004 fail-open: catch returning truthy pass/allow in security/auth/verify functions.
+    if (
+      !testFile &&
+      /\bcatch\b/u.test(codeLine) &&
+      /\breturn\s+(?:true|\{\s*(?:allowed|ok|valid|verified)\s*:\s*true\s*\})\s*;?/u.test([codeLine, nextCodeLine].join(" "))
+    ) {
+      const fnContext = strippedLines.slice(Math.max(0, lineNo - 12), lineNo).join(" ");
+      if (/\b\w*(?:auth|verify|check|validate|allow|permit|guard)\w*\s*\(/iu.test(fnContext)) {
+        addFinding(out, rawLines, {
+          rule_id: "REV004",
+          severity: "high",
+          validation_status: "VERIFIED",
+          path: file.path,
+          line: lineNo,
+          message: "Fail-open catch block returns truthy authorization/verification success on exception.",
+          remediation: "Fail closed by returning false, throwing, or surfacing an explicit error state.",
+        });
+      }
+    }
+
+    // REV019: Accidental single-equals assignment inside conditional predicate (`if (x = true)`).
+    const condAssign = /\b(?:if|while)\s*\(\s*([A-Za-z_$][\w$.]*)\s*=(?![=>])\s*([^);&|]+)\s*\)/u.exec(codeLine);
+    if (condAssign !== null) {
+      addFinding(out, rawLines, {
+        rule_id: "REV019",
+        severity: "high",
+        validation_status: "VERIFIED",
+        path: file.path,
+        line: lineNo,
+        message: `Assignment operator '=' used inside conditional expression ('${condAssign[1]} = ...') instead of strict comparison.`,
+        remediation: "Replace '=' with '===' / '==' if comparison was intended, or hoist assignment outside the condition.",
+      });
+    }
+
+    // REV020: Off-by-one inclusive <= .length loop indexing the array (`items[i]`).
+    const offByOneLoop = /\bfor\s*\(\s*(?:let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*0\s*;\s*\1\s*<=\s*([A-Za-z_$][\w$.]*)\.length\b/u.exec(codeLine);
+    if (offByOneLoop !== null) {
+      const idxVar = offByOneLoop[1]!;
+      const arrExpr = offByOneLoop[2]!;
+      const bodyWindow = strippedLines.slice(lineNo, Math.min(strippedLines.length, lineNo + 8)).join("\n");
+      const escArr = arrExpr.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      const escIdx = idxVar.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      if (new RegExp(`\\b${escArr}\\s*\\[\\s*${escIdx}\\s*\\](?!\\s*(?:\\?\\?|\\|\\|))`, "u").test(bodyWindow)) {
+        addFinding(out, rawLines, {
+          rule_id: "REV020",
+          severity: "high",
+          validation_status: "VERIFIED",
+          path: file.path,
+          line: lineNo,
+          message: `Off-by-one loop boundary '${idxVar} <= ${arrExpr}.length' causes out-of-bounds read at index ${arrExpr}.length.`,
+          remediation: `Use strict '${idxVar} < ${arrExpr}.length' loop condition.`,
+        });
+      }
+    }
+
+    // REV021: Unawaited async Promise-returning helper invocation inside async function.
+    if (!testFile && /^\s*[A-Za-z_$][\w$.]*\s*\([^)]*\)\s*;?\s*$/u.test(codeLine) && !/^\s*(?:await|return|void|throw)\b/u.test(codeLine)) {
+      const enclosingHeader = rawLines.slice(Math.max(0, lineNo - 10), lineNo).join(" ");
+      if (/\basync\s+(?:function\b|\()/u.test(enclosingHeader) && /=>\s*Promise\s*</u.test(enclosingHeader) && !/\.then\s*\(|\.catch\s*\(/u.test(codeLine)) {
+        addFinding(out, rawLines, {
+          rule_id: "REV021",
+          severity: "medium",
+          validation_status: "LIKELY",
+          path: file.path,
+          line: lineNo,
+          message: "Async Promise-returning call is invoked inside an async function without await, return, or .catch().",
+          remediation: "Await the async call or attach explicit error handling so failures are not silently dropped.",
+        });
+      }
+    }
+
+    // REV022: Multi-tenant SQL mutation/query in function accepting a tenant/org identifier without tenant predicate.
+    if (
+      !testFile &&
+      /\.\s*(?:query|execute|raw)\s*\(/u.test(rawLine) &&
+      /\b(?:DELETE\s+FROM|UPDATE\s+\w+|SELECT\b[^;]*\bFROM)\b[^;]*\bWHERE\b/iu.test(rawLine) &&
+      !/\b(?:tenant|org|workspace|account)(?:_?id)?\b/iu.test(rawLine)
+    ) {
+      const fnHead = rawLines.slice(Math.max(0, lineNo - 8), lineNo).join(" ");
+      if (/\([^)]*\b_?(?:tenant|org|workspace|account)(?:_?id)?\b[^)]*\)/iu.test(fnHead)) {
+        addFinding(out, rawLines, {
+          rule_id: "REV022",
+          severity: "high",
+          validation_status: "LIKELY",
+          path: file.path,
+          line: lineNo,
+          message: "SQL query filters with WHERE inside a tenant-scoped function without applying a tenant/org predicate.",
+          remediation: "Include tenant_id/org_id in the WHERE clause and bind the caller's tenant parameter.",
+        });
+      }
+    }
+
+    // REV023: Silent null/undefined contract break via unsafe type-erasing cast (`(x ?? null) as unknown as T`).
+    if (
+      !testFile &&
+      /\breturn\b[^;\n]*(?:\?\?\s*(?:null|undefined)\s*\)?\s*as\s+(?:unknown\s+as|any)\b|(?:null|undefined)\s+as\s+(?:unknown\s+as|any)\b)/u.test(codeLine)
+    ) {
+      const fnSig = rawLines.slice(Math.max(0, lineNo - 8), lineNo).join(" ");
+      if (/\)\s*:\s*[A-Za-z_$][\w$.]*(?:\[\]|<[^>]+>)?\s*\{/u.test(fnSig) && !/\|\s*(?:null|undefined)\b/u.test(fnSig)) {
+        addFinding(out, rawLines, {
+          rule_id: "REV023",
+          severity: "medium",
+          validation_status: "LIKELY",
+          path: file.path,
+          line: lineNo,
+          message: "Non-nullable function contract violated silently by casting null/undefined through 'as unknown as' / 'as any'.",
+          remediation: "Throw an explicit error, narrow the condition cleanly, or update the return signature to reflect nullability.",
+        });
+      }
+    }
+
     // REV008: Debugger statement left in changed code.
     if (/(?<![.\w$])debugger(?![\w$])(?!\s*:)/u.test(codeLine)) {
       addFinding(out, rawLines, {

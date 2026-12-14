@@ -20,7 +20,7 @@ import { buildChangedLineExercise } from "./exercise.js";
 import { observeEnvironment } from "./environment.js";
 import {
   readContainedWorktreeText,
-  readGitHeadState,
+  readHeadAndTreeDigestV1,
   readTreeDigestV1,
   readUntrackedIgnoredPaths,
   readWorkingTreeComparison,
@@ -417,8 +417,29 @@ function generateRunId(): string {
 
 export function composeSourceState(repositoryRoot: string): SourceStateV1 {
   const identity = resolveRepositoryIdentity(repositoryRoot);
-  const head = readGitHeadState(repositoryRoot);
-  const tree = readTreeDigestV1(repositoryRoot);
+  const { head, tree } = readHeadAndTreeDigestV1(repositoryRoot);
+  return {
+    repository_id: identity.repository_id,
+    repository_id_kind: identity.repository_id_kind,
+    portable: identity.portable,
+    head_sha: head.head_sha,
+    detached: head.detached,
+    shallow: head.shallow,
+    tree_digest_version: tree.tree_digest_version,
+    tree_digest: tree.tree_digest,
+    tracked_index_entry_count: tree.tracked_index_entry_count,
+    unstaged_changed_count: tree.unstaged_changed_count,
+    included_untracked_count: tree.included_untracked_count,
+  };
+}
+
+/**
+ * Single-pass source-state snapshot used exclusively to confirm zero drift at the end of a read-only
+ * verification after `composeSourceState` has verified dual-observation start state.
+ */
+export function composeDriftCheckSourceState(repositoryRoot: string): SourceStateV1 {
+  const identity = resolveRepositoryIdentity(repositoryRoot);
+  const { head, tree } = readHeadAndTreeDigestV1(repositoryRoot, { singlePass: true });
   return {
     repository_id: identity.repository_id,
     repository_id_kind: identity.repository_id_kind,

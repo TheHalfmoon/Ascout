@@ -538,6 +538,7 @@ function collectValidCandidates(
   binding: ObservationExecutionBindingV1,
   allowedSet: ReadonlySet<string>,
   secrets: readonly string[],
+  promptLineageId: string,
 ): { readonly accepted: readonly CandidateFindingV3[]; readonly rawCount: number; readonly rejectedCount: number; readonly wellFormed: boolean } {
   const parsed = parseReviewFindingsV1(unwrapJsonFenceV1(rawJsonContent), binding, (t) =>
     redactExactValues(t, secrets),
@@ -573,6 +574,7 @@ function collectValidCandidates(
       line: obs.location_hint.start_line,
       message: obs.body,
       remediation: "Review and verify AI advisory against source code and tests.",
+      prompt_lineage_id: promptLineageId,
     });
   }
 
@@ -602,6 +604,7 @@ export async function runLocalMultiEngineAiReviewV3(
     ...input.promptInput,
     env,
   });
+  const promptLineageId = `prompt:${promptResult.capsule.capsule_id}:${createHash("sha256").update(promptResult.prompt, "utf8").digest("hex").slice(0, 16)}`;
   const allowedSet = new Set<string>(promptResult.allowed_paths);
   const discovered = discoverLocalAiEnginesV3({
     repositoryRoot: input.repositoryRoot,
@@ -746,7 +749,7 @@ export async function runLocalMultiEngineAiReviewV3(
       }
     }
 
-    const vetted = collectValidCandidates(rawContent, engine, binding, allowedSet, secrets);
+    const vetted = collectValidCandidates(rawContent, engine, binding, allowedSet, secrets, promptLineageId);
     if (!vetted.wellFormed) {
       limitations.push(`Engine '${engine.engine_id}' returned malformed non-JSON review output.`);
       engineRuns.push({
