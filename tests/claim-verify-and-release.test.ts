@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runCli } from "../src/cli.js";
 import { composeSourceState } from "../src/check.js";
-import { recordEvidenceV1, verifyEvidenceV1 } from "../src/evidence/manifest.js";
+import { captureEvidenceSourceIdentityV1, recordEvidenceV1, verifyEvidenceV1 } from "../src/evidence/manifest.js";
 import {
   loadClaimManifestV1,
   renderClaimVerifyTerminalV1,
@@ -40,12 +40,9 @@ function git(cwd: string, args: readonly string[]): void {
 function makeGitRepo(prefix = "ascout-p9-"): string {
   const repo = makeTempDir(prefix);
   git(repo, ["init", "-q"]);
-  git(repo, ["config", "user.name", "Ascout Test"]);
-  git(repo, ["config", "user.email", "test@example.invalid"]);
-  git(repo, ["config", "commit.gpgsign", "false"]);
   writeFileSync(join(repo, "README.md"), "# verify release\n", "utf8");
   git(repo, ["add", "."]);
-  git(repo, ["commit", "-q", "-m", "init"]);
+  git(repo, ["-c", "user.name=Ascout Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"]);
   return repo;
 }
 
@@ -430,9 +427,10 @@ describe("ascout verify & release qualification", { timeout: 180_000 }, () => {
     expect(evRecordedSecFailRep.predicates[0]?.detail).not.toContain("deterministic");
 
     // Passing retry (test or check exit 0) on the SAME source tree MUST NOT mask earlier deterministic check exit 1 or security exit 1!
-    await recordEvidenceV1(repo, { kind: "test", verdict: "PASS", exit_code: 0, summary: "ok test", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "check", verdict: "PASS", exit_code: 0, summary: "retry check", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "security", verdict: "COMPLETE", exit_code: 0, summary: "retry sec", payload: { ok: true } });
+    const retrySrc = captureEvidenceSourceIdentityV1(repo);
+    await recordEvidenceV1(repo, { kind: "test", verdict: "PASS", exit_code: 0, summary: "ok test", payload: { ok: true }, source: retrySrc });
+    await recordEvidenceV1(repo, { kind: "check", verdict: "PASS", exit_code: 0, summary: "retry check", payload: { ok: true }, source: retrySrc });
+    await recordEvidenceV1(repo, { kind: "security", verdict: "COMPLETE", exit_code: 0, summary: "retry sec", payload: { ok: true }, source: retrySrc });
     const nonMaskingRep = await verifyClaimsV1(repo, "stale-claims.json", {
       version: 1,
       claims: [
@@ -494,10 +492,11 @@ describe("ascout verify & release qualification", { timeout: 180_000 }, () => {
     expect(unresolvedCheckRep.verdict).toBe("INCOMPLETE");
     expect(unresolvedCheckRep.predicates[0]?.reason_code).toBe("EVIDENCE_INCOMPLETE");
 
-    const passCheckEv = await recordEvidenceV1(passRepo, { kind: "check", verdict: "PASS", exit_code: 0, summary: "ok check", payload: { ok: true } });
-    await recordEvidenceV1(passRepo, { kind: "security", verdict: "COMPLETE", exit_code: 0, summary: "ok sec", payload: { ok: true } });
-    await recordEvidenceV1(passRepo, { kind: "browser", verdict: "COMPLETE", exit_code: 0, summary: "ok brw", payload: { ok: true } });
-    await recordEvidenceV1(passRepo, { kind: "runtime", verdict: "COMPLETE", exit_code: 0, summary: "ok rt", payload: { ok: true } });
+    const passEvSrc = captureEvidenceSourceIdentityV1(passRepo);
+    const passCheckEv = await recordEvidenceV1(passRepo, { kind: "check", verdict: "PASS", exit_code: 0, summary: "ok check", payload: { ok: true }, source: passEvSrc });
+    await recordEvidenceV1(passRepo, { kind: "security", verdict: "COMPLETE", exit_code: 0, summary: "ok sec", payload: { ok: true }, source: passEvSrc });
+    await recordEvidenceV1(passRepo, { kind: "browser", verdict: "COMPLETE", exit_code: 0, summary: "ok brw", payload: { ok: true }, source: passEvSrc });
+    await recordEvidenceV1(passRepo, { kind: "runtime", verdict: "COMPLETE", exit_code: 0, summary: "ok rt", payload: { ok: true }, source: passEvSrc });
 
     const origCwd = process.cwd();
     const outSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -567,9 +566,10 @@ describe("ascout verify & release qualification", { timeout: 180_000 }, () => {
     expect(incRel.uncertain).toContain("check");
 
     // 4. All 3 core domains PASS on current source -> READY (exit 0), --record saves CAS manifest, --require browser -> INCOMPLETE (exit 4)
-    await recordEvidenceV1(repo, { kind: "check", verdict: "PASS", exit_code: 0, summary: "pass check", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "review", verdict: "PASS", exit_code: 0, summary: "pass review", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "security", verdict: "PASS", exit_code: 0, summary: "pass security", payload: { ok: true } });
+    const relPassSrc = captureEvidenceSourceIdentityV1(repo);
+    await recordEvidenceV1(repo, { kind: "check", verdict: "PASS", exit_code: 0, summary: "pass check", payload: { ok: true }, source: relPassSrc });
+    await recordEvidenceV1(repo, { kind: "review", verdict: "PASS", exit_code: 0, summary: "pass review", payload: { ok: true }, source: relPassSrc });
+    await recordEvidenceV1(repo, { kind: "security", verdict: "PASS", exit_code: 0, summary: "pass security", payload: { ok: true }, source: relPassSrc });
 
     const origCwd = process.cwd();
     const outSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -593,10 +593,11 @@ describe("ascout verify & release qualification", { timeout: 180_000 }, () => {
     ).rejects.toThrow("Unsupported required release domain");
 
     // Also test runReleaseCommandV1 json + terminal and all 7 domains READY
-    await recordEvidenceV1(repo, { kind: "test", verdict: "PASS", exit_code: 0, summary: "ok test", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "browser", verdict: "PASS", exit_code: 0, summary: "ok brw", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "runtime", verdict: "PASS", exit_code: 0, summary: "ok rt", payload: { ok: true } });
-    await recordEvidenceV1(repo, { kind: "verify", verdict: "VERIFIED", exit_code: 0, summary: "ok ver", payload: { ok: true } });
+    const allSevenSrc = captureEvidenceSourceIdentityV1(repo);
+    await recordEvidenceV1(repo, { kind: "test", verdict: "PASS", exit_code: 0, summary: "ok test", payload: { ok: true }, source: allSevenSrc });
+    await recordEvidenceV1(repo, { kind: "browser", verdict: "PASS", exit_code: 0, summary: "ok brw", payload: { ok: true }, source: allSevenSrc });
+    await recordEvidenceV1(repo, { kind: "runtime", verdict: "PASS", exit_code: 0, summary: "ok rt", payload: { ok: true }, source: allSevenSrc });
+    await recordEvidenceV1(repo, { kind: "verify", verdict: "VERIFIED", exit_code: 0, summary: "ok ver", payload: { ok: true }, source: allSevenSrc });
     const allSevenStreams = capturedStreams();
     expect(await runReleaseCommandV1(repo, parseReleaseCliArgsV1(["--format", "json", "--record"]), allSevenStreams.streams)).toBe(0);
     const allSevenJson = JSON.parse(allSevenStreams.stdout.join(""));

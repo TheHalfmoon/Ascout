@@ -208,7 +208,7 @@ describe("UA-P05-T09 additive test command", { timeout: 60_000 }, () => {
       allowChangedCommandSurface: false,
     });
     expect(usageText()).toContain("ascout check [--allow-changed-command-surface] [--clean-env | --sandbox] [--pass-env NAME]... [--format json|agent]");
-    expect(usageText()).toContain("ascout review [--staged | --commit <ref> | --base <ref> [--head <ref>] | --local-model | --remote-model [--dry-run] | --export-task <path> | --ingest <findings.json>] [--format json|terminal]");
+    expect(usageText()).toContain("ascout review [--staged | --commit <ref> | --base <ref> [--head <ref>] | --local-model | --remote-model [--dry-run] | --export-task <path> | --ingest <findings.json>] [--coordinated-v3] [--format json|terminal]");
     expect(usageText()).not.toContain("ascout publish");
     expect(usageText()).not.toContain("ascout workflow");
     expect(() => parseCliArgs(["publish"])).toThrow(CliUsageError);

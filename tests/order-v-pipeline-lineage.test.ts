@@ -197,4 +197,37 @@ describe("Order V integration inside runCoordinatedReviewPipelineV3", () => {
     expect(report.state_counts.REJECTED).toBe(1);
     expect(report.loss_accounting.some((l) => l.reason_code === "OUT_OF_BOUNDS_LINE")).toBe(true);
   });
+
+  it("does not promote two factual_support hits from the same non-AI tool to STRONGLY_SUPPORTED", () => {
+    const report = runCoordinatedReviewPipelineV3({
+      reviewInput: BASE_INPUT,
+      snapshotStart: { head_sha: HEAD, tree_digest: "tree-order-v-5" },
+      snapshotEnd: { head_sha: HEAD, tree_digest: "tree-order-v-5" },
+      externalFindings: [
+        {
+          tool_id: "semgrep",
+          rule_id: "EXT-SEC",
+          severity: "high",
+          path: "src/service.ts",
+          line: 1,
+          message: "Same tool hit 1",
+          fingerprint: "4".repeat(64),
+          source_format: "sarif_2_1_0",
+        },
+        {
+          tool_id: "semgrep",
+          rule_id: "EXT-SEC",
+          severity: "high",
+          path: "src/service.ts",
+          line: 2,
+          message: "Same tool hit 2",
+          fingerprint: "5".repeat(64),
+          source_format: "sarif_2_1_0",
+        },
+      ],
+    });
+    const finding = report.findings.find((f) => f.rule_id === "EXT-SEC")!;
+    expect(finding.verification_state).toBe("UNCONFIRMED");
+    expect(finding.independent_non_opinion_roots?.length).toBe(1);
+  });
 });

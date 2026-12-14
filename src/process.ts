@@ -161,8 +161,8 @@ function containsWindowsCommandSeparator(value: string): boolean {
 const WINDOWS_DIRECT_EXECUTABLE_RE = /\.(?:exe|com)$/iu;
 const WINDOWS_BATCH_FILE_RE = /\.(?:cmd|bat)$/iu;
 const WINDOWS_BATCH_PATH_META_RE = /[&|<>^%!;"]/u;
-// Blocks trailing-backslash / quote-breakout chains toward Windows cmd.exe operators without rejecting benign single literals in Node shims.
-const WINDOWS_BATCH_BREAKOUT_RE = /(?:\\+"|")\s*[&|<>]/u;
+// Blocks trailing-backslash / quote-breakout chains toward Windows cmd.exe operators and !VAR! delayed expansion without breaking literal %VAR% arg tests routed through Node shims.
+const WINDOWS_BATCH_BREAKOUT_RE = /(?:\\+"|")\s*[&|<>]|![A-Za-z_][A-Za-z0-9_]*!/u;
 
 function assertSafeWindowsBatchInvocation(file: string, resolvedFile: string | undefined, argv: readonly string[]): void {
   if (WINDOWS_BATCH_PATH_META_RE.test(file) || (resolvedFile !== undefined && WINDOWS_BATCH_PATH_META_RE.test(resolvedFile))) {

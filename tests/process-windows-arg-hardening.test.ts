@@ -61,6 +61,17 @@ describe("Windows batch & cross-spawn argument injection hardening", () => {
           }),
         ).rejects.toBeInstanceOf(ProcessControlError);
 
+        await expect(
+          runProcess({
+            file: shim,
+            argv: ["!PATH!"],
+            cwd: dir,
+            timeout_ms: 5_000,
+            termination_grace_ms: 500,
+            capture_cap_bytes: 8192,
+          }),
+        ).rejects.toBeInstanceOf(ProcessControlError);
+
         const cleanBat = await runProcess({
           file: shim,
           argv: ["hello_ascout"],

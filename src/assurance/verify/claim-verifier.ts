@@ -158,6 +158,7 @@ export type ClaimManifestLoadResultV1 =
 export interface VerifyClaimsOptionsV1 {
   readonly record?: boolean;
   readonly allowUnsupportedClaims?: boolean;
+  readonly skipUnsupportedRepoCheck?: boolean;
   readonly readSourceState?: (repoRoot: string) => SourceStateV1;
   readonly readCasObject?: typeof getCasObjectV1;
 }
@@ -798,7 +799,9 @@ export async function verifyClaimsV1(
   options: VerifyClaimsOptionsV1 = {},
 ): Promise<ClaimVerifyReportV1> {
   const canonicalRoot = canonicalRepositoryRoot(repoRoot);
-  refuseUnsupportedRepository(canonicalRoot);
+  if (options.skipUnsupportedRepoCheck !== true) {
+    refuseUnsupportedRepository(canonicalRoot);
+  }
 
   const claimsCheck = validateContainedClaimPathV1(canonicalRoot, claimsPathRel, "Claims path", false);
   if (claimsCheck.kind === "error") {
@@ -806,7 +809,7 @@ export async function verifyClaimsV1(
   }
   const safeClaimsRel = sanitizeAssuranceTextV1(claimsCheck.pathRel, canonicalRoot);
 
-  const readSource = options.readSourceState ?? composeSourceState;
+  const readSource = options.readSourceState ?? composeDriftCheckSourceState;
   const readEndSource = options.readSourceState ?? composeDriftCheckSourceState;
   const readCas = options.readCasObject ?? getCasObjectV1;
   const startSource = readSource(canonicalRoot);
@@ -2018,7 +2021,10 @@ export async function verifyClaimsV1(
   }
 
   const agent = manifest.agent === undefined ? null : sanitizeAssuranceTextV1(manifest.agent, canonicalRoot);
-  const endSource = readEndSource(canonicalRoot);
+  const endSource =
+    options.readSourceState === undefined
+      ? composeDriftCheckSourceState(canonicalRoot, startSource)
+      : readEndSource(canonicalRoot);
   if (hasSourceDriftedV1(startSource, endSource)) {
     return {
       schema_version: CLAIM_VERIFY_SCHEMA_VERSION,

@@ -77,22 +77,77 @@ const XSS_SINK_RE = new RegExp(
   "u",
 );
 
-const SQL_SINK_RE = /\.\s*(?:query|execute|raw)\s*\((.+)/u;
+const SQL_SINK_RE = /\.\s*(?:query|execute|executemany|raw)\s*\((.+)/u;
+const PYTHON_FSTRING_INTERP_RE = /[fF](?:"""[\s\S]*?\{|'''[\s\S]*?\{|"[^"\n]*\{|'[^'\n]*\{)/u;
+const DYNAMIC_RAW_SQL_OR_INTERP_RE = /`[^`]*\$\{|[fF](?:"""[\s\S]*?\{|'''[\s\S]*?\{|"[^"\n]*\{|'[^'\n]*\{)|\.format\s*\(|["']\s*%/u;
+
+function extractFirstCallArg(expr: string): string {
+  let quote: string | null = null;
+  let depth = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i]!;
+    if (quote !== null) {
+      if (ch === "\\" && i + 1 < expr.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+    } else if (ch === "(" || ch === "[" || ch === "{") {
+      depth += 1;
+    } else if (ch === ")" || ch === "]" || ch === "}") {
+      if (depth === 0 && ch === ")") return expr.slice(0, i);
+      depth = Math.max(0, depth - 1);
+    } else if (ch === "," && depth === 0) {
+      return expr.slice(0, i);
+    }
+  }
+  return expr;
+}
 const PATH_SINK_RE = /\b(?:fs\.)?(?:readFileSync|readFile|writeFileSync|writeFile|createReadStream|open)\s*\((.+)/u;
 const SSRF_SINK_RE =
   /(?<![.\w$])(?:fetch|axios\.(?:get|post|put|delete|patch|request)|https?\.request|requests\.(?:get|post|put|request)|urllib\.request\.urlopen)\s*\((.+)/u;
 
 const NON_TAINT_PARAM_RE = /^(?:_|self|cls|db|conn|pool|client|store|cache|ctx|req|res|request|response|cb|callback|next|err|error|env|logger|container|el|element|options|opts|cfg|config)$/iu;
 
+function extractBalancedParenSlice(text: string, openIdx: number): string | null {
+  if (text[openIdx] !== "(") return null;
+  let depth = 0;
+  for (let i = openIdx; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return text.slice(openIdx + 1, i);
+    }
+  }
+  return null;
+}
+
 function extractFunctionParamNames(code: string, isPython: boolean): string[] | null {
   let rawParams: string | null = null;
   if (!isPython) {
-    const fnMatch = /^(?:export\s+)?(?:async\s+)?function\s+\w+\s*\(([^)]*)\)/u.exec(code);
-    const arrowMatch = /^(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s+)?\(([^)]*)\)\s*(?::[^=]*)?=>/u.exec(code);
-    rawParams = fnMatch?.[1] ?? arrowMatch?.[1] ?? null;
+    const fnHead = /^(?:export\s+)?(?:async\s+)?function\s+\w+\s*\(/u.exec(code);
+    if (fnHead !== null) {
+      rawParams = extractBalancedParenSlice(code, fnHead[0].length - 1);
+    } else {
+      const arrowHead = /^(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s+)?\(/u.exec(code);
+      if (arrowHead !== null) {
+        const openIdx = arrowHead[0].length - 1;
+        const inner = extractBalancedParenSlice(code, openIdx);
+        if (inner !== null && /^\s*(?::[^=]*)?=>/u.test(code.slice(openIdx + inner.length + 2))) {
+          rawParams = inner;
+        }
+      }
+    }
   } else {
-    const defMatch = /^(?:async\s+)?def\s+\w+\s*\(([^)]*)\)/u.exec(code);
-    rawParams = defMatch?.[1] ?? null;
+    const defHead = /^(?:async\s+)?def\s+\w+\s*\(/u.exec(code);
+    if (defHead !== null) {
+      rawParams = extractBalancedParenSlice(code, defHead[0].length - 1);
+    }
   }
   if (rawParams === null) return null;
   const params: string[] = [];
@@ -162,8 +217,11 @@ const SINK_SPECS: readonly SinkSpec[] = [
     matchExpr: (line) => matchRegexCapture(line, SQL_SINK_RE),
     isSafeCall: (expr, rawLine) => {
       // Parameterized SQL passes a static query literal as arg1 and an array/tuple binding as arg2.
-      const hasFormatConcat = /\$\{|\+|["']\s*%|^\s*f["']/iu.test(rawLine) || /\(\s*f["']/iu.test(rawLine);
-      return !hasFormatConcat && /,\s*[[(]/u.test(rawLine) && !SOURCE_EXPR_RE.test(expr.split(",")[0]!);
+      const firstArg = extractFirstCallArg(expr);
+      const hasFormatConcat =
+        /\$\{|\+|["']\s*%|\.format\s*\(/iu.test(firstArg) || PYTHON_FSTRING_INTERP_RE.test(firstArg);
+      const hasSecondBindingArg = expr.length > firstArg.length && /^,\s*[[(]/u.test(expr.slice(firstArg.length));
+      return !hasFormatConcat && hasSecondBindingArg && !SOURCE_EXPR_RE.test(firstArg);
     },
     requireDynamicSqlOrSourceForParam: true,
     message: "Untrusted user input reaches SQL execution without parameterized bindings.",
@@ -293,13 +351,14 @@ function scanTaintFlows(fullSource: string, rawLines: readonly string[], codeLin
     }
 
     // Check sinks on the current statement against direct sources or tracked tainted variables.
-    const argInspectText = /`[^`]*\$\{|[fF]["'][^"']*\{/u.test(raw) ? raw : code;
+    const argInspectText = DYNAMIC_RAW_SQL_OR_INTERP_RE.test(raw) ? raw : code;
     const fnPlusFileContext = `${/\bchild_process\b/u.test(fullSource) ? "import 'child_process';\n" : ""}${currentFnSlice}`;
     for (const spec of SINK_SPECS) {
       const expr = spec.matchExpr(argInspectText, isPython);
       if (expr === null || spec.isSafeCall(expr, raw, fnPlusFileContext)) continue;
-      const firstArgText = expr.split(",")[0] ?? expr;
-      const inlineDynamicExpr = /\$\{|\+|["']\s*%|^\s*f["']|\(\s*f["']/iu.test(firstArgText);
+      const firstArgText = extractFirstCallArg(expr);
+      const inlineDynamicExpr =
+        DYNAMIC_RAW_SQL_OR_INTERP_RE.test(firstArgText) || /\+/u.test(firstArgText);
 
       if (SOURCE_EXPR_RE.test(expr)) {
         const steps: readonly TaintStepV1[] = [
@@ -355,8 +414,9 @@ function scanTaintFlows(fullSource: string, rawLines: readonly string[], codeLin
     if (assigned !== null) {
       const rhsInspect = raw.slice(raw.indexOf("=") + 1).replace(SANITIZED_EXPR_STRIP_RE, "");
       const codeRhsClean = assigned.rhs.replace(SANITIZED_EXPR_STRIP_RE, "");
-      const sourceInspect = isPython && /[fF]["'][^"']*\{/u.test(rhsInspect) ? rhsInspect.split("#")[0]! : codeRhsClean;
-      const dynamicBuilt = /\$\{|\+|[fF]["'][^"']*\{|\b(?:join|resolve)\s*\(/u.test(rhsInspect);
+      const sourceInspect = isPython && PYTHON_FSTRING_INTERP_RE.test(rhsInspect) ? rhsInspect.split("#")[0]! : codeRhsClean;
+      const dynamicBuilt =
+        /\$\{|\+|\.format\s*\(|["']\s*%|\b(?:join|resolve)\s*\(/u.test(rhsInspect) || PYTHON_FSTRING_INTERP_RE.test(rhsInspect);
       if (SOURCE_EXPR_RE.test(sourceInspect)) {
         for (const v of assigned.vars) {
           tainted.set(v, {

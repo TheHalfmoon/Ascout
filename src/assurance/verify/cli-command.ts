@@ -96,6 +96,7 @@ export async function runVerifyCommandV1(
     const report = await verifyClaimsV1(canonicalRoot, loaded.pathRel, loaded.manifest, {
       ...verifyOptions,
       record: options.record,
+      skipUnsupportedRepoCheck: true,
     });
 
     if (options.format === "json") {

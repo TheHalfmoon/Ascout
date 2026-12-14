@@ -313,6 +313,9 @@ export interface TerminalDepsV1 {
  * Returns what was typed, or null when there is no terminal.
  */
 export function confirmAtTerminalV1(disclosure: RemoteDisclosureV1, deps: TerminalDepsV1 = { open: openSync, isTerminal: isatty }): string | null {
+  if (deps.open === openSync && process.stdin.isTTY !== true && process.stdout.isTTY !== true) {
+    return null;
+  }
   const [inPath, outPath] = terminalPathsV1(process.platform);
   let input: number;
   let output: number;

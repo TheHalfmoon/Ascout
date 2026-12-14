@@ -24,6 +24,92 @@ export type FindingVerificationStateV3 =
 export type FindingSourceKindV3 = "deterministic" | "taint" | "external_sarif" | "ai_advisory";
 export type CalibratedSeverityV3 = "critical" | "high" | "medium" | "low";
 
+export const FINDING_TAXONOMY_VALUES_V1 = [
+  "confirmed_security_vulnerability",
+  "confirmed_software_defect",
+  "strongly_supported_risk",
+  "unverified_hypothesis",
+  "test_coverage_observation",
+  "maintainability_suggestion",
+  "policy_violation",
+  "informational_observation",
+] as const;
+
+export type FindingTaxonomyV1 = (typeof FINDING_TAXONOMY_VALUES_V1)[number];
+
+const SECURITY_RULE_PREFIX_OR_ID_RE =
+  /^(?:TAINT\d+|SEC\d+|SUP\d+|GO00[12]|JAVA00[12]|SQL003|IAC\d+|RS00[1-3]|CPP00[1-3]|CS\d+|REV002|REV003|REV009|REV010|REV022|AI-?SEC|EXT-?SEC)/iu;
+const SOFTWARE_DEFECT_RULE_ID_RE =
+  /^(?:REV001|REV005|REV007|REV008|REV011|REV012|REV014|REV015|REV017|REV018|REV019|REV020|REV021|REV023|GO00[34]|JAVA00[34]|SQL00[12]|RS004|CPP004)/iu;
+
+/**
+ * Classifies any review/security diagnostic into the 8-class Ascout taxonomy and determines
+ * whether it is release-blocking (`blocking: true`) vs advisory/non-blocking (`blocking: false`).
+ */
+export function classifyFindingTaxonomyV1(input: {
+  readonly rule_id: string;
+  readonly severity: CalibratedSeverityV3;
+  readonly source_kind: FindingSourceKindV3;
+  readonly verification_state: Exclude<FindingVerificationStateV3, "REJECTED">;
+  readonly has_downstream_callers?: boolean;
+  readonly message?: string;
+}): { readonly taxonomy: FindingTaxonomyV1; readonly blocking: boolean } {
+  const rule = input.rule_id.toUpperCase();
+  const state = input.verification_state;
+  const msg = input.message ?? "";
+
+  if (rule === "REV006") {
+    if (input.has_downstream_callers === true && (state === "CONFIRMED" || state === "STRONGLY_SUPPORTED")) {
+      return { taxonomy: "confirmed_software_defect", blocking: true };
+    }
+    return { taxonomy: "policy_violation", blocking: false };
+  }
+  if (rule === "REV013") {
+    return { taxonomy: "test_coverage_observation", blocking: false };
+  }
+  if (rule === "REV016") {
+    const blocking = state === "CONFIRMED" && (input.severity === "high" || input.severity === "critical");
+    return { taxonomy: "policy_violation", blocking };
+  }
+  if (rule === "REV004" && /fail-open|auth|verify|security/iu.test(msg)) {
+    if (state === "CONFIRMED") return { taxonomy: "confirmed_security_vulnerability", blocking: true };
+    if (state === "STRONGLY_SUPPORTED") return { taxonomy: "strongly_supported_risk", blocking: true };
+    return { taxonomy: "unverified_hypothesis", blocking: false };
+  }
+  if (rule === "REV004") {
+    if (state === "CONFIRMED") return { taxonomy: "confirmed_software_defect", blocking: true };
+    if (state === "STRONGLY_SUPPORTED") return { taxonomy: "strongly_supported_risk", blocking: true };
+    return { taxonomy: "unverified_hypothesis", blocking: false };
+  }
+  if (/^(?:AI-?(?:STYLE|MAINTAINABILITY)|STYLE|REFACTOR)/iu.test(rule)) {
+    return { taxonomy: "maintainability_suggestion", blocking: false };
+  }
+  if (/^(?:AI-?INFO|INFO\d*)$/iu.test(rule)) {
+    return { taxonomy: "informational_observation", blocking: false };
+  }
+  if (SECURITY_RULE_PREFIX_OR_ID_RE.test(rule)) {
+    if (state === "CONFIRMED") return { taxonomy: "confirmed_security_vulnerability", blocking: true };
+    if (state === "STRONGLY_SUPPORTED") return { taxonomy: "strongly_supported_risk", blocking: true };
+    return { taxonomy: "unverified_hypothesis", blocking: false };
+  }
+  if (SOFTWARE_DEFECT_RULE_ID_RE.test(rule)) {
+    if (state === "CONFIRMED") return { taxonomy: "confirmed_software_defect", blocking: true };
+    if (state === "STRONGLY_SUPPORTED") return { taxonomy: "strongly_supported_risk", blocking: true };
+    return { taxonomy: "unverified_hypothesis", blocking: false };
+  }
+  if (input.source_kind === "ai_advisory") {
+    if (state === "CONFIRMED") return { taxonomy: "confirmed_software_defect", blocking: true };
+    if (state === "STRONGLY_SUPPORTED") return { taxonomy: "strongly_supported_risk", blocking: true };
+    if (input.severity === "low" && state === "UNCONFIRMED") {
+      return { taxonomy: "informational_observation", blocking: false };
+    }
+    return { taxonomy: "unverified_hypothesis", blocking: false };
+  }
+  if (state === "CONFIRMED") return { taxonomy: "confirmed_software_defect", blocking: true };
+  if (state === "STRONGLY_SUPPORTED") return { taxonomy: "strongly_supported_risk", blocking: true };
+  return { taxonomy: "unverified_hypothesis", blocking: false };
+}
+
 export interface CandidateFindingV3 {
   readonly source_kind: FindingSourceKindV3;
   readonly engine_id: string;
@@ -39,6 +125,7 @@ export interface CandidateFindingV3 {
   readonly taint_steps?: readonly TaintStepV1[];
   readonly requires_external_runtime?: boolean;
   readonly contradicted_by_evidence?: boolean;
+  readonly has_downstream_callers?: boolean;
   readonly prompt_lineage_id?: string;
 }
 
@@ -50,6 +137,8 @@ export interface StructuredReviewFindingV3 {
   readonly calibrated_severity: CalibratedSeverityV3;
   readonly confidence: number;
   readonly verification_state: Exclude<FindingVerificationStateV3, "REJECTED">;
+  readonly taxonomy: FindingTaxonomyV1;
+  readonly blocking: boolean;
   readonly blast_radius_tier: BlastRadiusTierV1;
   readonly path: string;
   readonly line: number;
@@ -81,6 +170,9 @@ export interface VerificationSummaryV3 {
   readonly findings: readonly StructuredReviewFindingV3[];
   readonly loss_accounting: readonly LossAccountingEntryV3[];
   readonly state_counts: Readonly<Record<FindingVerificationStateV3, number>>;
+  readonly taxonomy_counts: Readonly<Record<FindingTaxonomyV1, number>>;
+  readonly blocking_count: number;
+  readonly non_blocking_count: number;
 }
 
 const SOURCE_RANK: Readonly<Record<FindingSourceKindV3, number>> = {
@@ -144,6 +236,7 @@ function reduceClusterWithOrderVLineage(
   const nodes: SidecarNodeV2[] = [];
   const edges: SidecarEdgeV2[] = [];
   const promptNodesAdded = new Set<string>();
+  const toolNodesAdded = new Set<string>();
   const records: FindingEvidenceRecordV2[] = [];
 
   for (let i = 0; i < cluster.length; i += 1) {
@@ -191,6 +284,26 @@ function reduceClusterWithOrderVLineage(
     } else if (!isAi && (member.source_kind === "deterministic" || member.source_kind === "taint") && member.validation_hint === "VERIFIED") {
       records.push({ observation: obsNode, role: "obligation_witness", obligation_id: "obl:deterministic-witness", verified_hint: true });
     } else if (!isAi) {
+      // Tie non-verified heuristic/external findings from the same engine to a shared engine root
+      // so repeated heuristics within one tool cannot spoof independent multi-root promotion.
+      const toolNodeId = `tool:${member.engine_id}`;
+      if (!toolNodesAdded.has(toolNodeId)) {
+        toolNodesAdded.add(toolNodeId);
+        nodes.push({
+          id: toolNodeId,
+          entity_kind: "artifact",
+          object_kind: "observation",
+          payload_digest: createHash("sha256").update(toolNodeId, "utf8").digest("hex"),
+          producer_family: `tool:${member.engine_id}`,
+          opinion_only: false,
+          head_sha: lineageCtx.head_sha,
+          tree_digest: lineageCtx.tree_digest,
+          config_digest: configDigest,
+          policy_digest: policyDigest,
+          domain,
+        });
+      }
+      edges.push({ from: obsId, to: toolNodeId, relation: "computed-from", failure_mode: primary.rule_id });
       records.push({ observation: obsNode, role: "factual_support" });
     } else {
       records.push({ observation: obsNode, role: "opinion_advisory" });
@@ -361,7 +474,7 @@ function isAiCandidateFactuallyContradicted(
   if (candidate.source_kind !== "ai_advisory") return null;
   const lineText = lines[candidate.line - 1] ?? "";
   const trimmed = lineText.trim();
-  if (trimmed.length === 0 || /^(?:\/\/|#|\/\*|\*\/)/u.test(trimmed)) {
+  if (trimmed.length === 0 || /^(?:\/\/|#|\/\*|\*\/|\*(?:\s|$))/u.test(trimmed)) {
     return "AI advisory targets a blank or comment-only line rather than executable code.";
   }
   const fnWindow = lines.slice(Math.max(0, candidate.line - 12), Math.min(lines.length, candidate.line + 12)).join("\n");
@@ -453,6 +566,18 @@ export function verifyAndClusterFindingsV3(
     REJECTED: 0,
     EXTERNALLY_UNTESTABLE: 0,
   };
+  const taxonomyCounts: Record<FindingTaxonomyV1, number> = {
+    confirmed_security_vulnerability: 0,
+    confirmed_software_defect: 0,
+    strongly_supported_risk: 0,
+    unverified_hypothesis: 0,
+    test_coverage_observation: 0,
+    maintainability_suggestion: 0,
+    policy_violation: 0,
+    informational_observation: 0,
+  };
+  let blockingCount = 0;
+  let nonBlockingCount = 0;
   const lossAccounting: LossAccountingEntryV3[] = [];
   const validated: CandidateFindingV3[] = [];
 
@@ -615,6 +740,19 @@ export function verifyAndClusterFindingsV3(
       .digest("hex")
       .slice(0, 24);
 
+    const hasDownstreamCallers = cluster.members.some((m) => m.has_downstream_callers === true);
+    const { taxonomy, blocking } = classifyFindingTaxonomyV1({
+      rule_id: primary.rule_id,
+      severity: calibratedSeverity,
+      source_kind: primary.source_kind,
+      verification_state: state,
+      has_downstream_callers: hasDownstreamCallers,
+      message: primary.message,
+    });
+    taxonomyCounts[taxonomy] += 1;
+    if (blocking) blockingCount += 1;
+    else nonBlockingCount += 1;
+
     findings.push({
       finding_id: findingId,
       semantic_fingerprint: semanticFingerprint,
@@ -623,6 +761,8 @@ export function verifyAndClusterFindingsV3(
       calibrated_severity: calibratedSeverity,
       confidence,
       verification_state: state,
+      taxonomy,
+      blocking,
       blast_radius_tier: blastTier,
       path: escapeTerminalText(primary.path),
       line: primary.line,
@@ -657,5 +797,8 @@ export function verifyAndClusterFindingsV3(
     findings,
     loss_accounting: lossAccounting,
     state_counts: stateCounts,
+    taxonomy_counts: taxonomyCounts,
+    blocking_count: blockingCount,
+    non_blocking_count: nonBlockingCount,
   };
 }

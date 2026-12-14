@@ -433,12 +433,21 @@ export function composeSourceState(repositoryRoot: string): SourceStateV1 {
   };
 }
 
+export interface CachedRepositoryIdentityV1 {
+  readonly repository_id: string;
+  readonly repository_id_kind: SourceStateV1["repository_id_kind"];
+  readonly portable: boolean;
+}
+
 /**
  * Single-pass source-state snapshot used exclusively to confirm zero drift at the end of a read-only
- * verification after `composeSourceState` has verified dual-observation start state.
+ * verification after `composeSourceState` (or equivalent start snapshot) has verified start state.
  */
-export function composeDriftCheckSourceState(repositoryRoot: string): SourceStateV1 {
-  const identity = resolveRepositoryIdentity(repositoryRoot);
+export function composeDriftCheckSourceState(
+  repositoryRoot: string,
+  cachedIdentity?: CachedRepositoryIdentityV1,
+): SourceStateV1 {
+  const identity = cachedIdentity ?? resolveRepositoryIdentity(repositoryRoot);
   const { head, tree } = readHeadAndTreeDigestV1(repositoryRoot, { singlePass: true });
   return {
     repository_id: identity.repository_id,

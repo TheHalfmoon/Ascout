@@ -551,24 +551,55 @@ function readGitHeadStateInternal(
   runGit: GitCommandRunner,
   includeDetached: boolean,
 ): GitHeadState {
-  // Native Git can answer three metadata questions in one process. Only an
-  // exact successful shape is accepted; the existing path classifies failures.
-  const batched = runGit(repositoryRoot, [
-    "rev-parse", "--is-inside-work-tree", "--is-shallow-repository", "--verify", "HEAD^{commit}",
-  ]);
-  if (batched.error === undefined && batched.status === 0) {
-    const lines = batched.stdout.split("\n");
-    const [inside, shallow, headSha, terminator] = lines;
-    if (
-      lines.length === 4 && terminator === "" && inside === "true" &&
-      (shallow === "true" || shallow === "false") &&
-      headSha !== undefined && FULL_GIT_OBJECT_ID.test(headSha)
-    ) {
-      return {
-        head_sha: headSha,
-        detached: resolveDetachedHead(includeDetached, repositoryRoot, runGit),
-        shallow: shallow === "true",
-      };
+  // Native Git can answer HEAD commit, shallow, and symbolic-ref questions in one process. Only an
+  // exact successful shape is accepted; the existing path classifies failures and unborn HEADs.
+  if (includeDetached) {
+    const batchedFull = runGit(repositoryRoot, [
+      "rev-parse",
+      "--is-inside-work-tree",
+      "--is-shallow-repository",
+      "HEAD^{commit}",
+      "--symbolic-full-name",
+      "HEAD",
+    ]);
+    if (batchedFull.error === undefined && batchedFull.status === 0) {
+      const lines = batchedFull.stdout.split("\n");
+      const [inside, shallow, headSha, symRef, terminator] = lines;
+      if (
+        lines.length === 5 &&
+        terminator === "" &&
+        inside === "true" &&
+        (shallow === "true" || shallow === "false") &&
+        headSha !== undefined &&
+        FULL_GIT_OBJECT_ID.test(headSha) &&
+        symRef !== undefined &&
+        (symRef === "HEAD" || (SYMBOLIC_HEAD_REF.test(symRef) && !symRef.includes("\r")))
+      ) {
+        return {
+          head_sha: headSha,
+          detached: symRef === "HEAD",
+          shallow: shallow === "true",
+        };
+      }
+    }
+  } else {
+    const batched = runGit(repositoryRoot, [
+      "rev-parse", "--is-inside-work-tree", "--is-shallow-repository", "--verify", "HEAD^{commit}",
+    ]);
+    if (batched.error === undefined && batched.status === 0) {
+      const lines = batched.stdout.split("\n");
+      const [inside, shallow, headSha, terminator] = lines;
+      if (
+        lines.length === 4 && terminator === "" && inside === "true" &&
+        (shallow === "true" || shallow === "false") &&
+        headSha !== undefined && FULL_GIT_OBJECT_ID.test(headSha)
+      ) {
+        return {
+          head_sha: headSha,
+          detached: false,
+          shallow: shallow === "true",
+        };
+      }
     }
   }
 

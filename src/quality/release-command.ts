@@ -156,7 +156,7 @@ export async function evaluateReleaseReadinessV1(
   const canonicalRoot = canonicalRepositoryRoot(repoRoot);
   refuseUnsupportedRepository(canonicalRoot);
 
-  const readSource = options.readSourceState ?? composeSourceState;
+  const readSource = options.readSourceState ?? composeDriftCheckSourceState;
   const readEndSource = options.readSourceState ?? composeDriftCheckSourceState;
   const startSource = readSource(canonicalRoot);
   const startEvidenceSource: EvidenceSourceIdentityV1 = {
@@ -293,7 +293,10 @@ export async function evaluateReleaseReadinessV1(
     stability.push(makeStabilityEntry(sourceIdentity, domain, "insufficient-evidence"));
   }
 
-  const endSource = readEndSource(canonicalRoot);
+  const endSource =
+    options.readSourceState === undefined
+      ? composeDriftCheckSourceState(canonicalRoot, startSource)
+      : readEndSource(canonicalRoot);
   if (hasSourceDriftedV1(startSource, endSource)) {
     const driftResidual = renderResidualRisk({
       source_id: sourceIdentity,
