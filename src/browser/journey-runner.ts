@@ -24,12 +24,14 @@ import {
 } from "./locators.js";
 import {
   assertPinnedPlaywrightVersion,
+  buildPlaywrightLaunchOptionsV1,
   chromiumOrThrowV1,
-  ensureChromiumInstalled,
   installContextOriginGuardV1,
   loadedPlaywrightVersion,
   loadPlaywrightV1,
+  resolveBrowserLaunchTargetV1,
   resolveNavigateTarget,
+  type BrowserLaunchTargetV1,
 } from "./playwright-adapter.js";
 import { redactSecretMarkers } from "./secret-markers.js";
 import { comparePngScreenshotsV1, type VisualDiffResultV1 } from "./visual-diff.js";
@@ -640,10 +642,14 @@ export async function launchVerifiedChromiumV1(deps?: {
   } catch (error) {
     throw new BrowserOperationalError(formatBrowserErrorLineV1(error));
   }
-  (deps?.checkChromium ?? ensureChromiumInstalled)(pw);
+  let target: BrowserLaunchTargetV1;
+  if (deps?.checkChromium !== undefined) {
+    target = { executablePath: deps.checkChromium(pw), source: "playwright_bundled" };
+  } else {
+    target = resolveBrowserLaunchTargetV1(pw);
+  }
   return await chromium.launch({
-    headless: true,
-    chromiumSandbox: true,
+    ...buildPlaywrightLaunchOptionsV1(target, { headless: true }),
     args: ["--disable-dev-shm-usage", "--disable-gpu"],
   });
 }

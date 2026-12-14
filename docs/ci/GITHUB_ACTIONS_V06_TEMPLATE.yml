@@ -1,0 +1,48 @@
+name: Ascout v0.6 Verification
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build project
+        run: npm run build
+
+      - name: Deterministic diff review
+        run: |
+          set +e
+          node dist/cli.js review --base origin/main --format json
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ] && [ "$rc" -ne 4 ]; then exit "$rc"; fi
+
+      - name: Security audit (SARIF output)
+        run: |
+          set +e
+          node dist/cli.js security --format sarif --out ascout-security.sarif
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ] && [ "$rc" -ne 4 ]; then exit "$rc"; fi
+
+      - name: Generate CycloneDX SBOM
+        run: node dist/cli.js sbom --format cyclonedx --out ascout-sbom.cdx.json

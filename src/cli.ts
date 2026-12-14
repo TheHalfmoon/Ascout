@@ -126,9 +126,14 @@ import {
   runBenchmarkCommandV1,
   type BenchmarkCommandOptionsV1,
 } from "./benchmark/cli-command.js";
+import {
+  parseSbomCliArgsV1,
+  runSbomCommandV1,
+  type SbomCommandOptionsV1,
+} from "./assurance/security/sbom-command.js";
 import { getTestProfilePolicyV1, type TestProfile } from "./assurance/test/profile-policy.js";
 
-const COMMANDS = ["init", "doctor", "check", "review", "test", "security", "browser", "runtime", "verify", "release", "serve", "benchmark", "evidence", "report", "mcp", "pr-evidence", "pr-publish", "pr-ai-review", "pr-ai-publish"] as const;
+const COMMANDS = ["init", "doctor", "check", "review", "test", "security", "sbom", "browser", "runtime", "verify", "release", "serve", "benchmark", "evidence", "report", "mcp", "pr-evidence", "pr-publish", "pr-ai-review", "pr-ai-publish"] as const;
 const ALLOW_CHANGED_COMMAND_SURFACE = "--allow-changed-command-surface";
 const CLEAN_ENV_FLAG = "--clean-env";
 const SANDBOX_FLAG = "--sandbox";
@@ -206,6 +211,7 @@ export interface CliInvocation {
   releaseOptions?: ReleaseCommandOptionsV1;
   serveOptions?: ServeCommandOptionsV1;
   benchmarkOptions?: BenchmarkCommandOptionsV1;
+  sbomOptions?: SbomCommandOptionsV1;
   outPath?: string;
   maxFiles?: number;
   shard?: { readonly index: number; readonly total: number };
@@ -353,6 +359,17 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
         command: "report",
         allowChangedCommandSurface: false,
         reportOptions: parseReportArgsV1(rest),
+      };
+    } catch (error) {
+      throw new CliUsageError((error as Error).message);
+    }
+  }
+  if (commandToken === "sbom") {
+    try {
+      return {
+        command: "sbom",
+        allowChangedCommandSurface: false,
+        sbomOptions: parseSbomCliArgsV1(rest),
       };
     } catch (error) {
       throw new CliUsageError((error as Error).message);
@@ -787,12 +804,13 @@ export function usageText(): string {
     "  ascout pr-ai-review",
     "  ascout pr-ai-publish <artifact>",
     `  ascout security [${FORMAT_FLAG} json|terminal|sarif] [${OUT_FLAG} <path>] [${MAX_FILES_FLAG} <n>] [${SHARD_FLAG} <i/n>]`,
+    `  ascout sbom [${FORMAT_FLAG} cyclonedx|json] [${OUT_FLAG} <path>]`,
     `  ascout browser [--config <path>] [--url <origin>] [--allow-remote-origin] [--record] [${FORMAT_FLAG} json|terminal]`,
     `  ascout runtime [--config <path>] [${ALLOW_CHANGED_COMMAND_SURFACE}] [${CLEAN_ENV_FLAG}] [${PASS_ENV_FLAG} NAME]... [--record] [${FORMAT_FLAG} json|terminal]`,
     `  ascout verify --claims <path> [--record] [${FORMAT_FLAG} json|terminal]`,
     `  ascout release [--require <domain>]... [--record] [${FORMAT_FLAG} json|terminal]`,
     "  ascout serve [--host 127.0.0.1] [--port <port>] [--allow-exec]",
-    `  ascout benchmark [--out <path>] [--record] [--format terminal|json|markdown]`,
+    `  ascout benchmark [--suite v05|v06] [--out <path>] [--record] [--format terminal|json|markdown]`,
     `  ascout evidence <list|show|verify|diff|export|import|prune|recover|record|attest|migrate> [options]`,
     `  ascout report [--id <id>] [${FORMAT_FLAG} terminal|json|markdown] [--out <path>]`,
     "  ascout mcp",
@@ -1314,6 +1332,12 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
     if (invocation.command === "report") {
       return runReportCommandV1(process.cwd(), invocation.reportOptions!, {
+        writeStdout: (text) => { process.stdout.write(text); },
+        writeStderr: (text) => { process.stderr.write(text); },
+      });
+    }
+    if (invocation.command === "sbom") {
+      return runSbomCommandV1(process.cwd(), invocation.sbomOptions!, {
         writeStdout: (text) => { process.stdout.write(text); },
         writeStderr: (text) => { process.stderr.write(text); },
       });
