@@ -12,6 +12,17 @@ describe("wave1 native cell qualification (Order Q)", () => {
     expect(REQUIRED_NATIVE_CELL_IDS).toHaveLength(6);
     expect(resolveNodeMajor("22.11.0")).toBe(22);
     expect(resolveNodeMajor("24.0.0")).toBe(24);
+    expect(() => resolveNodeMajor("20.0.0")).toThrow(/UNSUPPORTED_NODE_MAJOR/);
+    expect(() =>
+      collectHostNativeCellRecordV1({
+        os_platform: "freebsd" as "win32",
+        node_major: 24,
+        suites: [],
+        controls: [],
+        install_upgrade_rollback_passed: false,
+        cli_exits_verified: false,
+      }),
+    ).toThrow(/UNSUPPORTED_HOST_PLATFORM/);
 
     const hostCell = collectHostNativeCellRecordV1({
       suites: [
@@ -70,5 +81,7 @@ describe("wave1 native cell qualification (Order Q)", () => {
     const fullPass = buildNativeCellMatrixV1([win22Pass, linux22, linux24, darwin22, darwin24, win24]);
     expect(fullPass.matrix_complete).toBe(true);
     expect(fullPass.qualified_cell_count).toBe(6);
+
+    expect(() => buildNativeCellMatrixV1([failedWin22, win22Pass])).toThrow(/DUPLICATE_NATIVE_CELL/);
   });
 });

@@ -63,6 +63,21 @@ describe("wave1 benchmark governance (Order B)", () => {
     expect(() =>
       registerBenchmarkCorpusV2([
         {
+          case_id: "bad-track",
+          split: "development",
+          family_group: "fam-bad",
+          track: "made-up track",
+          license: "Apache-2.0",
+          mandatory_negative: false,
+          annotator_a_label: "positive",
+          annotator_b_label: "positive",
+        },
+      ]),
+    ).toThrow(/UNKNOWN_BENCHMARK_TRACK/);
+
+    expect(() =>
+      registerBenchmarkCorpusV2([
+        {
           case_id: "c1",
           split: "development",
           family_group: "fam-shared",
@@ -174,6 +189,20 @@ describe("wave1 benchmark governance (Order B)", () => {
     expect(emptyScore.precision).toBe(0);
     expect(emptyScore.f1).toBe(0);
     expect(emptyScore.promotion_allowed).toBe(false);
+    expect(emptyScore.stop_reasons).toEqual(["INCOMPLETE_CORPUS_EVALUATION:0/1"]);
+
+    const negSample = {
+      case_id: "adj-neg",
+      predicted_label: "negative" as const,
+      cpu_ms: 5,
+      peak_rss_mb: 32,
+      setup_ms: 2,
+      analysis_ms: 3,
+      tokens_used: 100,
+    };
+    expect(() => evaluateBlindedRubricV2(adjudicatedCorpus, [negSample, negSample])).toThrow(
+      /DUPLICATE_BENCHMARK_SAMPLE/,
+    );
 
     const falsePassScore = evaluateBlindedRubricV2(adjudicatedCorpus, [
       {

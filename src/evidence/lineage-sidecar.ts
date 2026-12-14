@@ -4,10 +4,10 @@ export const EVIDENCE_SIDECAR_SCHEMA_VERSION = 2 as const;
 
 export const EVIDENCE_OBJECT_KINDS_V2 = [
   "observation",
-  "candidate",
   "hypothesis",
   "finding",
   "claim",
+  "evidence",
   "counterevidence",
   "verification",
   "acceptance",
@@ -407,7 +407,12 @@ export function evaluateRootIndependenceV2(
   observationIds: readonly string[],
   failureMode: string,
 ): RootIndependenceReportV2 {
-  const groups = new Map<string, { producer_family: string; opinion_only: boolean; members: string[] }>();
+  const opinionGroups = new Map<string, { producer_family: string; members: string[] }>();
+  const nonOpinionEntries: {
+    readonly obsId: string;
+    readonly producer_family: string;
+    readonly roots: readonly string[];
+  }[] = [];
   const unknownLineageIds: string[] = [];
 
   for (const obsId of observationIds) {
@@ -432,18 +437,61 @@ export function evaluateRootIndependenceV2(
       }
       family = rootNode.producer_family;
     }
-    const groupKey = allRootsOpinion
-      ? `opinion:${family}:${traced.roots[0]!}`
-      : `root:${nonOpinionRootIds.join("+")}`;
-    const existing = groups.get(groupKey);
-    if (existing !== undefined) {
-      existing.members.push(obsId);
+    if (allRootsOpinion) {
+      const opinionKey = `opinion:${family}:${traced.roots[0]!}`;
+      const existing = opinionGroups.get(opinionKey);
+      if (existing !== undefined) {
+        existing.members.push(obsId);
+      } else {
+        opinionGroups.set(opinionKey, {
+          producer_family: family,
+          members: [obsId],
+        });
+      }
     } else {
-      groups.set(groupKey, {
+      nonOpinionEntries.push({
+        obsId,
         producer_family: family,
-        opinion_only: allRootsOpinion,
-        members: [obsId],
+        roots: Array.from(new Set(nonOpinionRootIds)).sort(),
       });
+    }
+  }
+
+  // Merge non-opinion observations whose non-opinion root sets intersect so subset overlap
+  // (e.g. {det-1} vs {det-1, det-2}) never counts as two independent witnesses.
+  const mergedNonOpinion: {
+    roots: Set<string>;
+    families: Set<string>;
+    members: string[];
+  }[] = [];
+  for (const entry of nonOpinionEntries) {
+    const overlappingIndices: number[] = [];
+    for (let i = 0; i < mergedNonOpinion.length; i += 1) {
+      const cluster = mergedNonOpinion[i]!;
+      if (entry.roots.some((r) => cluster.roots.has(r))) {
+        overlappingIndices.push(i);
+      }
+    }
+    if (overlappingIndices.length === 0) {
+      mergedNonOpinion.push({
+        roots: new Set(entry.roots),
+        families: new Set([entry.producer_family]),
+        members: [entry.obsId],
+      });
+    } else {
+      const targetIdx = overlappingIndices[0]!;
+      const target = mergedNonOpinion[targetIdx]!;
+      for (const r of entry.roots) target.roots.add(r);
+      target.families.add(entry.producer_family);
+      target.members.push(entry.obsId);
+      for (let j = overlappingIndices.length - 1; j >= 1; j -= 1) {
+        const mergeIdx = overlappingIndices[j]!;
+        const extra = mergedNonOpinion[mergeIdx]!;
+        for (const r of extra.roots) target.roots.add(r);
+        for (const fam of extra.families) target.families.add(fam);
+        target.members.push(...extra.members);
+        mergedNonOpinion.splice(mergeIdx, 1);
+      }
     }
   }
 
@@ -451,22 +499,32 @@ export function evaluateRootIndependenceV2(
   const independentRootIds: string[] = [];
   const independentNonOpinionRoots: string[] = [];
 
-  for (const [groupKey, group] of groups.entries()) {
+  for (const cluster of mergedNonOpinion) {
+    const rootKey = `root:${Array.from(cluster.roots).sort().join("+")}`;
+    const sortedMembers = Array.from(new Set(cluster.members)).sort();
+    collapsedGroups.push({
+      root_id: rootKey,
+      producer_family: Array.from(cluster.families).sort()[0]!,
+      member_observation_ids: sortedMembers,
+      opinion_only: false,
+    });
+    independentRootIds.push(rootKey);
+    independentNonOpinionRoots.push(rootKey);
+  }
+
+  for (const [opinionKey, group] of opinionGroups.entries()) {
     const sortedMembers = Array.from(new Set(group.members)).sort();
     collapsedGroups.push({
-      root_id: groupKey,
+      root_id: opinionKey,
       producer_family: group.producer_family,
       member_observation_ids: sortedMembers,
-      opinion_only: group.opinion_only,
+      opinion_only: true,
     });
-    independentRootIds.push(groupKey);
-    if (!group.opinion_only) {
-      independentNonOpinionRoots.push(groupKey);
-    }
+    independentRootIds.push(opinionKey);
   }
 
   let classification: RootIndependenceClassV2 = "dependent";
-  if (unknownLineageIds.length > 0 && independentRootIds.length === 0) {
+  if (graph.truncated || (unknownLineageIds.length > 0 && independentRootIds.length === 0)) {
     classification = "unknown";
   } else if (independentNonOpinionRoots.length >= 2) {
     classification = "independent_for_predicate";

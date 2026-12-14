@@ -127,7 +127,15 @@ export function registerBenchmarkCorpusV2(
   let positiveCount = 0;
   let negativeCount = 0;
 
+  const knownTracks = new Set<string>([
+    ...V2_HEADLINE_TRACKS.map((t) => t.track),
+    ...V1_COMPAT_HISTORICAL_TRACKS.map((t) => t.track),
+  ]);
+
   for (const item of cases) {
+    if (!knownTracks.has(item.track)) {
+      throw new Error(`UNKNOWN_BENCHMARK_TRACK:${item.track}`);
+    }
     if (item.license.trim().length === 0) {
       throw new Error(`MISSING_CASE_LICENSE:${item.case_id}`);
     }
@@ -212,8 +220,13 @@ export function evaluateBlindedRubricV2(
   let sumSetup = 0;
   let sumAnalysis = 0;
   let sumTokens = 0;
+  const seenIds = new Set<string>();
 
   for (const sample of samples) {
+    if (seenIds.has(sample.case_id)) {
+      throw new Error(`DUPLICATE_BENCHMARK_SAMPLE:${sample.case_id}`);
+    }
+    seenIds.add(sample.case_id);
     const spec = corpus.cases_by_id.get(sample.case_id);
     if (spec === undefined) {
       throw new Error(`UNKNOWN_BENCHMARK_SAMPLE:${sample.case_id}`);
@@ -243,10 +256,13 @@ export function evaluateBlindedRubricV2(
   const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
   const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
   const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
-  const stopReasons =
-    mandatoryFalsePasses.length > 0
-      ? [`MANDATORY_NEGATIVE_FALSE_PASS:${mandatoryFalsePasses.join(",")}`]
-      : [];
+  const stopReasons: string[] = [];
+  if (seenIds.size !== corpus.cases_by_id.size) {
+    stopReasons.push(`INCOMPLETE_CORPUS_EVALUATION:${seenIds.size}/${corpus.cases_by_id.size}`);
+  }
+  if (mandatoryFalsePasses.length > 0) {
+    stopReasons.push(`MANDATORY_NEGATIVE_FALSE_PASS:${mandatoryFalsePasses.join(",")}`);
+  }
 
   return {
     scored: true,

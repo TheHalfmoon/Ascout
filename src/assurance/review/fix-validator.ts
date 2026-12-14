@@ -94,16 +94,18 @@ async function evaluateOptionalGateCallback(
   }
   try {
     const res = await verifier(patchedSource);
-    const defaultDetail = res.ok ? `${label} passed.` : `${label} failed.`;
+    const isObj = res !== null && typeof res === "object";
+    const passed = isObj && res.ok === true;
+    const defaultDetail = passed ? `${label} passed.` : `${label} failed.`;
     return {
       record: {
         gate,
         name,
-        status: res.ok ? "PASSED" : "FAILED",
-        detail: res.detail ?? defaultDetail,
+        status: passed ? "PASSED" : "FAILED",
+        detail: isObj && typeof res.detail === "string" ? res.detail : defaultDetail,
       },
-      passed: res.ok,
-      failed: !res.ok,
+      passed,
+      failed: !passed,
     };
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

@@ -140,6 +140,9 @@ export function runSbomCommandV1(
 ): number {
   try {
     const root = canonicalRepositoryRoot(cwd);
+    if (options.outPath !== undefined) {
+      resolveSafeSbomOutPathV1(root, options.outPath);
+    }
     const sbom = generateCycloneDxSbomV1(root, sbomOptions);
     const serialized = options.format === "json" ? JSON.stringify(sbom) : JSON.stringify(sbom, null, 2);
     const jsonText = `${serialized}\n`;

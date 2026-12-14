@@ -106,6 +106,8 @@ describe("Wave I: AscoutBench v0.6 Multi-Language, Adversarial Hardening & Scala
       cold_index_ms: 100,
       warm_index_ms: 10,
       incremental_edit_ms: 5,
+      setup_ms: 1,
+      analysis_ms: 1,
       files_per_sec: 2000,
       heap_delta_kb: 0,
       rss_mb: 64,

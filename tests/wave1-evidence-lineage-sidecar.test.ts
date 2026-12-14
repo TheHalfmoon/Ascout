@@ -199,6 +199,37 @@ describe("wave1 evidence lineage sidecar (Order E)", () => {
     expect(indepRep.classification).toBe("independent_for_predicate");
     expect(indepRep.independent_non_opinion_roots).toEqual(["root:det-1", "root:det-2"]);
 
+    // Subset/overlapping non-opinion roots (e.g. {det-1} vs {det-1, det-2}) collapse to 1 group -> dependent
+    const overlapA = makeObs("overlap-a", { producer_family: "tool-a", opinion_only: false });
+    const overlapB = makeObs("overlap-b", { producer_family: "tool-b", opinion_only: false });
+    const overlapC = makeObs("overlap-c", { producer_family: "tool-c", opinion_only: false });
+    const overlapGraph = buildSidecarLineageGraphV2(
+      [det1, det2, overlapA, overlapB, overlapC],
+      [
+        { from: "overlap-a", to: "det-1", relation: "computed-from", failure_mode: "semantic_defect" },
+        { from: "overlap-b", to: "det-1", relation: "computed-from", failure_mode: "semantic_defect" },
+        { from: "overlap-b", to: "det-2", relation: "computed-from", failure_mode: "semantic_defect" },
+        { from: "overlap-c", to: "det-2", relation: "computed-from", failure_mode: "semantic_defect" },
+      ],
+    );
+    const overlapRep = evaluateRootIndependenceV2(
+      overlapGraph,
+      ["overlap-a", "overlap-c", "overlap-b"],
+      "semantic_defect",
+    );
+    expect(overlapRep.classification).toBe("dependent");
+    expect(overlapRep.independent_non_opinion_roots).toEqual(["root:det-1+det-2"]);
+
+    // Truncated graph with >=2 apparent roots cannot return independent_for_predicate
+    const truncIndepGraph = buildSidecarLineageGraphV2(
+      [det1, det2, makeObs("extra-truncated")],
+      [],
+      { max_nodes: 2 },
+    );
+    const truncIndepRep = evaluateRootIndependenceV2(truncIndepGraph, ["det-1", "det-2"], "semantic_defect");
+    expect(truncIndepRep.truncated).toBe(true);
+    expect(truncIndepRep.classification).toBe("unknown");
+
     const unknownRep = evaluateRootIndependenceV2(graph, ["unk", "missing-id"], "semantic_defect");
     expect(unknownRep.classification).toBe("unknown");
     expect(unknownRep.unknown_lineage_ids).toEqual(["missing-id", "unk"]);

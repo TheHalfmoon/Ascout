@@ -296,10 +296,11 @@ describe("Wave G: Test Intelligence, Isolated Diff Mutation & 4-Gate Fix Validat
       source: dirtySource,
       original_snippet: "return eval(raw);",
       replacement_snippet: "return JSON.parse(raw);",
-      verifyTypecheck: () => ({ ok: true }),
+      verifyTypecheck: () => ({ ok: true, detail: "typecheck ok" }),
       verifyTests: () => ({ ok: true }),
     });
     expect(fullPass.verdict).toBe("VERIFIED_FIX");
+    expect(fullPass.gates[2]?.detail).toBe("typecheck ok");
     expect(fullPass.advisory_only).toBe(true);
     expect(fullPass.unified_diff).toContain("-return eval(raw);");
     expect(fullPass.unified_diff).toContain("+return JSON.parse(raw);");
@@ -375,6 +376,19 @@ describe("Wave G: Test Intelligence, Isolated Diff Mutation & 4-Gate Fix Validat
     });
     expect(halfSkipped.verdict).toBe("PARTIALLY_VERIFIED");
     expect(halfSkipped.gates.map((g) => g.status)).toEqual(["PASSED", "PASSED", "PASSED", "SKIPPED"]);
+
+    const malformedCb = await validateAdvisoryFixProposalV1({
+      path: "src/p.ts",
+      target_rule_id: "REV002",
+      target_line: 2,
+      head_sha: "e".repeat(40),
+      source: dirtySource,
+      original_snippet: "return eval(raw);",
+      replacement_snippet: "return JSON.parse(raw);",
+      verifyTypecheck: () => null as unknown as { ok: boolean },
+    });
+    expect(malformedCb.verdict).toBe("REJECTED_FIX");
+    expect(malformedCb.gates[2]?.status).toBe("FAILED");
     expect(readFileSync).toBeDefined();
   });
 });

@@ -62,7 +62,10 @@ export interface NativeCellQualificationMatrixV1 {
 
 export function resolveNodeMajor(versionString: string = process.versions.node): 22 | 24 {
   const major = Number.parseInt(versionString.split(".")[0]!, 10);
-  return major === 22 ? 22 : 24;
+  if (major !== 22 && major !== 24) {
+    throw new RangeError(`UNSUPPORTED_NODE_MAJOR:${versionString}`);
+  }
+  return major;
 }
 
 function parseCellId(cellId: NativeCellIdV1): { readonly os: "linux" | "darwin" | "win32"; readonly node_major: 22 | 24 } {
@@ -81,9 +84,11 @@ export function collectHostNativeCellRecordV1(
   input: NativeCellObservationInputV1,
 ): NativeCellReportEntryV1 {
   const hostPlatform = input.os_platform ?? platform();
+  if (hostPlatform !== "linux" && hostPlatform !== "darwin" && hostPlatform !== "win32") {
+    throw new Error(`UNSUPPORTED_HOST_PLATFORM:${hostPlatform}`);
+  }
   const nodeMajor = input.node_major ?? resolveNodeMajor();
-  const os: "linux" | "darwin" | "win32" =
-    hostPlatform === "linux" || hostPlatform === "darwin" ? hostPlatform : "win32";
+  const os: "linux" | "darwin" | "win32" = hostPlatform;
   const cellId = `${os}-node${nodeMajor}` as NativeCellIdV1;
   const environmentDigest = createHash("sha256")
     .update(`${os}|${arch()}|${release()}|node:${process.versions.node}`, "utf8")
@@ -129,6 +134,9 @@ export function buildNativeCellMatrixV1(
 ): NativeCellQualificationMatrixV1 {
   const byCell = new Map<NativeCellIdV1, NativeCellReportEntryV1>();
   for (const record of observed) {
+    if (byCell.has(record.cell_id)) {
+      throw new Error(`DUPLICATE_NATIVE_CELL:${record.cell_id}`);
+    }
     byCell.set(record.cell_id, record);
   }
 
