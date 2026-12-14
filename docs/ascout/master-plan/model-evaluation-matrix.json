@@ -1,0 +1,218 @@
+[
+  {
+    "candidate": "Qwen Coder",
+    "stage": "blocked until exact weights, use rights and runtime verified",
+    "arms": [
+      "deterministic",
+      "prompt only",
+      "retrieval",
+      "retrieval and tools",
+      "multi-model"
+    ],
+    "measures": [
+      "paired precision recall",
+      "false positives/review",
+      "localization",
+      "valid tool calls",
+      "instruction compliance",
+      "test discrimination",
+      "repair regressions",
+      "latency RSS tokens"
+    ],
+    "score": null,
+    "admission": [
+      "weight and tokenizer digests",
+      "license and allowed operations",
+      "training and evaluation rights",
+      "quantization and runner",
+      "device requirements and privacy"
+    ],
+    "additionalMetrics": [
+      "unsupported confirmation",
+      "conflict recall",
+      "abstention",
+      "counterexample discrimination",
+      "revert fidelity"
+    ]
+  },
+  {
+    "candidate": "DeepSeek Coder",
+    "stage": "blocked until exact weights, use rights and runtime verified",
+    "arms": [
+      "deterministic",
+      "prompt only",
+      "retrieval",
+      "retrieval and tools",
+      "multi-model"
+    ],
+    "measures": [
+      "paired precision recall",
+      "false positives/review",
+      "localization",
+      "valid tool calls",
+      "instruction compliance",
+      "test discrimination",
+      "repair regressions",
+      "latency RSS tokens"
+    ],
+    "score": null,
+    "admission": [
+      "weight and tokenizer digests",
+      "license and allowed operations",
+      "training and evaluation rights",
+      "quantization and runner",
+      "device requirements and privacy"
+    ],
+    "additionalMetrics": [
+      "unsupported confirmation",
+      "conflict recall",
+      "abstention",
+      "counterexample discrimination",
+      "revert fidelity"
+    ]
+  },
+  {
+    "candidate": "Devstral",
+    "stage": "blocked until exact weights, use rights and runtime verified",
+    "arms": [
+      "deterministic",
+      "prompt only",
+      "retrieval",
+      "retrieval and tools",
+      "multi-model"
+    ],
+    "measures": [
+      "paired precision recall",
+      "false positives/review",
+      "localization",
+      "valid tool calls",
+      "instruction compliance",
+      "test discrimination",
+      "repair regressions",
+      "latency RSS tokens"
+    ],
+    "score": null,
+    "admission": [
+      "weight and tokenizer digests",
+      "license and allowed operations",
+      "training and evaluation rights",
+      "quantization and runner",
+      "device requirements and privacy"
+    ],
+    "additionalMetrics": [
+      "unsupported confirmation",
+      "conflict recall",
+      "abstention",
+      "counterexample discrimination",
+      "revert fidelity"
+    ]
+  },
+  {
+    "candidate": "StarCoder2",
+    "stage": "blocked until exact weights, use rights and runtime verified",
+    "arms": [
+      "deterministic",
+      "prompt only",
+      "retrieval",
+      "retrieval and tools",
+      "multi-model"
+    ],
+    "measures": [
+      "paired precision recall",
+      "false positives/review",
+      "localization",
+      "valid tool calls",
+      "instruction compliance",
+      "test discrimination",
+      "repair regressions",
+      "latency RSS tokens"
+    ],
+    "score": null,
+    "admission": [
+      "weight and tokenizer digests",
+      "license and allowed operations",
+      "training and evaluation rights",
+      "quantization and runner",
+      "device requirements and privacy"
+    ],
+    "additionalMetrics": [
+      "unsupported confirmation",
+      "conflict recall",
+      "abstention",
+      "counterexample discrimination",
+      "revert fidelity"
+    ]
+  },
+  {
+    "candidate": "Zain",
+    "stage": "blocked until exact weights, use rights and runtime verified",
+    "arms": [
+      "deterministic",
+      "prompt only",
+      "retrieval",
+      "retrieval and tools",
+      "multi-model"
+    ],
+    "measures": [
+      "paired precision recall",
+      "false positives/review",
+      "localization",
+      "valid tool calls",
+      "instruction compliance",
+      "test discrimination",
+      "repair regressions",
+      "latency RSS tokens"
+    ],
+    "score": null,
+    "admission": [
+      "weight and tokenizer digests",
+      "license and allowed operations",
+      "training and evaluation rights",
+      "quantization and runner",
+      "device requirements and privacy"
+    ],
+    "additionalMetrics": [
+      "unsupported confirmation",
+      "conflict recall",
+      "abstention",
+      "counterexample discrimination",
+      "revert fidelity"
+    ]
+  },
+  {
+    "candidate": "Granite Code",
+    "stage": "blocked until exact weights, use rights and runtime verified",
+    "arms": [
+      "deterministic",
+      "prompt only",
+      "retrieval",
+      "retrieval and tools",
+      "multi-model"
+    ],
+    "measures": [
+      "paired precision recall",
+      "false positives/review",
+      "localization",
+      "valid tool calls",
+      "instruction compliance",
+      "test discrimination",
+      "repair regressions",
+      "latency RSS tokens"
+    ],
+    "score": null,
+    "admission": [
+      "weight and tokenizer digests",
+      "license and allowed operations",
+      "training and evaluation rights",
+      "quantization and runner",
+      "device requirements and privacy"
+    ],
+    "additionalMetrics": [
+      "unsupported confirmation",
+      "conflict recall",
+      "abstention",
+      "counterexample discrimination",
+      "revert fidelity"
+    ]
+  }
+]

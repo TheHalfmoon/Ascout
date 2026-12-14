@@ -1,0 +1,201 @@
+{
+  "frozen": [
+    "ReceiptV1",
+    "ClaimAssessmentV1"
+  ],
+  "proposedSidecar": [
+    "repository_id",
+    "head_sha",
+    "tree_digest",
+    "config_digest",
+    "tool_digest",
+    "environment_digest",
+    "scope",
+    "attempt_id",
+    "predicate",
+    "result",
+    "artifact_digest",
+    "omissions",
+    "contradictions",
+    "lineage"
+  ],
+  "authority": "existing verifier only",
+  "forbidden": [
+    "opinion to verification",
+    "stale replay to pass",
+    "absence to clean",
+    "SARIF to receipt"
+  ],
+  "version": "proposal 2, separate sidecar",
+  "keyEncoding": "domain-separated version tag plus length-prefixed typed fields, SHA-256. Preserve raw artifact bytes.",
+  "entities": {
+    "repository": [
+      "repository_id",
+      "trust_partition",
+      "object_format"
+    ],
+    "scope": [
+      "repository_id",
+      "base_sha",
+      "candidate_sha",
+      "index_digest",
+      "tree_digest",
+      "inclusion_rules",
+      "comparison_mode",
+      "changed_paths_digest",
+      "start_digest",
+      "end_digest"
+    ],
+    "policy": [
+      "policy_digest",
+      "acceptance_contract_digest",
+      "required_predicates",
+      "allowed_effects",
+      "approved_scopes"
+    ],
+    "environment": [
+      "os",
+      "arch",
+      "toolchain_digest",
+      "locale",
+      "filesystem_profile",
+      "containment_profile",
+      "config_digest",
+      "dependency_digest"
+    ],
+    "tool": [
+      "binary_digest",
+      "version",
+      "rule_digest",
+      "model_weight_digest",
+      "adapter_digest"
+    ],
+    "execution": [
+      "attempt_id",
+      "input_digest",
+      "principal",
+      "permission_ref",
+      "tool_ref",
+      "environment_ref",
+      "policy_ref",
+      "scope_ref",
+      "started",
+      "ended",
+      "exit",
+      "outcome"
+    ],
+    "observation": [
+      "observation_id",
+      "attempt_id",
+      "subject",
+      "predicate",
+      "polarity",
+      "method",
+      "location",
+      "preconditions",
+      "artifact_refs",
+      "parent_refs",
+      "lineage",
+      "coverage_ref"
+    ],
+    "artifact": [
+      "digest",
+      "media_type",
+      "size",
+      "retention",
+      "redaction_manifest",
+      "origin_digest",
+      "access_class"
+    ],
+    "finding": [
+      "instance_id",
+      "continuity_id",
+      "subject",
+      "consequence",
+      "severity",
+      "rationale",
+      "reproduction",
+      "remedy",
+      "support_refs",
+      "contrary_refs",
+      "exclusions",
+      "state"
+    ],
+    "claim": [
+      "claim_id",
+      "predicate",
+      "quantifier",
+      "domain",
+      "scope_ref",
+      "proof_rule",
+      "obligation_refs"
+    ],
+    "coverage": [
+      "requested",
+      "eligible",
+      "observed",
+      "denied",
+      "skipped",
+      "failed",
+      "unsupported",
+      "truncated",
+      "unknown",
+      "reason_refs"
+    ],
+    "verification": [
+      "claim_id",
+      "applied_rule",
+      "effective_support",
+      "independence_groups",
+      "applicable_conflicts",
+      "limitations",
+      "outcome"
+    ],
+    "receiptLink": [
+      "receipt_bytes_digest",
+      "assessment_bytes_digest",
+      "sidecar_digest",
+      "schema_version"
+    ],
+    "release": [
+      "candidate_digest",
+      "artifact_digests",
+      "platform_matrix",
+      "claim_refs",
+      "missing",
+      "exceptions",
+      "rollback_ref",
+      "authority_ref",
+      "decision"
+    ]
+  },
+  "lineage": [
+    "producer family",
+    "prompt template and response parents",
+    "retrieved chunks and selection algorithm",
+    "compiler snapshot and resolver",
+    "rule ancestry",
+    "fixture generator and seed",
+    "oracle derivation",
+    "transformation parents"
+  ],
+  "independence": [
+    "dependent",
+    "unknown",
+    "independent for predicate and failure mode"
+  ],
+  "findingPrecedence": [
+    "REJECTED invalid candidate or demonstrated false premise without competing admissible support",
+    "DISPUTED material applicable conflict",
+    "CONFIRMED complete predicate proof",
+    "EXTERNALLY_UNTESTABLE missing indispensable external witness",
+    "STRONGLY_SUPPORTED two independent relevant non-opinion roots short of full proof",
+    "UNCONFIRMED otherwise"
+  ],
+  "failClosed": [
+    "missing lineage cannot promote",
+    "stale evidence excluded with reason",
+    "applicability uncertainty cannot close predicate",
+    "coverage deficits survive projection"
+  ]
+}

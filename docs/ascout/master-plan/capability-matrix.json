@@ -1,0 +1,234 @@
+[
+  {
+    "domain": "Git source and tree digest",
+    "path": "src/git.ts",
+    "surface": "check",
+    "limit": "native retest needed",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Changed scope",
+    "path": "src/git-diff.ts",
+    "surface": "review",
+    "limit": "explicit diff required",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Conservative selection",
+    "path": "src/selection.ts",
+    "surface": "check",
+    "limit": "native retest needed",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Deterministic review",
+    "path": "src/assurance/review/deterministic-review.ts",
+    "surface": "review",
+    "limit": "seeded",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "AI review",
+    "path": "src/assurance/review/local-review-run.ts",
+    "surface": "review --local-model",
+    "limit": "provider dependent",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Remote review",
+    "path": "src/assurance/review/remote-review.ts",
+    "surface": "review --remote-model",
+    "limit": "opt in only",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Multi-engine AI",
+    "path": "src/assurance/review/ai-orchestrator.ts",
+    "surface": "-",
+    "limit": "no product caller found",
+    "state": "internal",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Coordinated verification",
+    "path": "src/assurance/review/pipeline.ts",
+    "surface": "-",
+    "limit": "no product caller found",
+    "state": "internal",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "CFG and taint",
+    "path": "src/assurance/ast/cfg-taint.ts",
+    "surface": "review",
+    "limit": "bounded structural analysis",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Repository graph",
+    "path": "src/intelligence/graph-engine.ts",
+    "surface": "-",
+    "limit": "internal probe only",
+    "state": "internal",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Dependency inventory",
+    "path": "src/assurance/security/supply-chain.ts",
+    "surface": "security",
+    "limit": "coverage varies by ecosystem",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "SBOM",
+    "path": "src/mcp/read-tools.ts",
+    "surface": "mcp",
+    "limit": "standalone command in H only",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "SARIF",
+    "path": "src/assurance/security/audit-sarif.ts",
+    "surface": "security --format sarif",
+    "limit": "projection only",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Browser",
+    "path": "src/browser/journey-runner.ts",
+    "surface": "browser",
+    "limit": "native retest needed",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Runtime",
+    "path": "src/runtime/runtime-monitor.ts",
+    "surface": "runtime",
+    "limit": "needs configured app",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Mutation",
+    "path": "src/assurance/test/mutation-runner.ts",
+    "surface": "test",
+    "limit": "bounded profile",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Claims",
+    "path": "src/assurance/verify/claim-verifier.ts",
+    "surface": "verify",
+    "limit": "seeded",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "CAS",
+    "path": "src/evidence/cas-store.ts",
+    "surface": "evidence",
+    "limit": "seeded",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Attestation",
+    "path": "src/evidence/provenance.ts",
+    "surface": "evidence attest",
+    "limit": "external trust unqualified",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Readiness",
+    "path": "src/quality/release-command.ts",
+    "surface": "release",
+    "limit": "seeded",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "GitHub",
+    "path": "src/github/publish-run.ts",
+    "surface": "pr-publish",
+    "limit": "effect gated",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Agent setup",
+    "path": "src/integrations/scaffold.ts",
+    "surface": "init",
+    "limit": "client matrix pending",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "MCP",
+    "path": "src/mcp/server.ts",
+    "surface": "mcp",
+    "limit": "read tools",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Studio",
+    "path": "src/serve/studio-ui.ts",
+    "surface": "serve",
+    "limit": "native retest needed",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Linux macOS Windows",
+    "path": "src/assurance/containment/task-sandbox.ts",
+    "surface": "check --sandbox",
+    "limit": "native denials required",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "AscoutBench",
+    "path": "src/benchmark/suite.ts",
+    "surface": "benchmark",
+    "limit": "95 seeded",
+    "state": "limited",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Mobile",
+    "path": "src/assurance/engines/mobile-artemis/descriptor.ts",
+    "surface": "-",
+    "limit": "imported donor and partial integration",
+    "state": "partial",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88"
+  },
+  {
+    "domain": "Fix validator",
+    "path": "src/assurance/review/fix-validator.ts",
+    "surface": "-",
+    "limit": "824",
+    "state": "branch only",
+    "revision": "7625f21117321ed76c7eefddffe430519a08287f"
+  },
+  {
+    "domain": "v06 benchmark",
+    "path": "src/benchmark/v06-suite.ts",
+    "surface": "-",
+    "limit": "826",
+    "state": "branch only",
+    "revision": "39e186800a9ca399e647088b7fb4ff451420f5ab"
+  }
+]

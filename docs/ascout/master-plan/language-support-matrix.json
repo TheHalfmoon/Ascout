@@ -1,0 +1,211 @@
+[
+  {
+    "language": "TypeScript",
+    "graphRecognition": true,
+    "semanticPilot": "JS/TS compiler 6.0.3",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 7,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "JavaScript",
+    "graphRecognition": true,
+    "semanticPilot": "JS/TS compiler with allowJs",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 6,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Python",
+    "graphRecognition": true,
+    "semanticPilot": "Pyright + SCIP Python",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Rust",
+    "graphRecognition": true,
+    "semanticPilot": "rust-analyzer",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Go",
+    "graphRecognition": true,
+    "semanticPilot": "go/packages + SCIP Go",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Java",
+    "graphRecognition": true,
+    "semanticPilot": "javac + SCIP Java",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "SQL",
+    "graphRecognition": true,
+    "semanticPilot": "dialect parser",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 3,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "YAML",
+    "graphRecognition": true,
+    "semanticPilot": "versioned schema",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 3,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "JSON",
+    "graphRecognition": true,
+    "semanticPilot": "versioned schema",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "extension recognized by intelligence parser",
+    "pilotCeiling": 3,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Kotlin",
+    "graphRecognition": false,
+    "semanticPilot": "Kotlin analysis + SCIP Java",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 4,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Swift",
+    "graphRecognition": false,
+    "semanticPilot": "SourceKit",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 4,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "C",
+    "graphRecognition": false,
+    "semanticPilot": "Clang compilation database",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "C++",
+    "graphRecognition": false,
+    "semanticPilot": "Clang compilation database",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "C#",
+    "graphRecognition": false,
+    "semanticPilot": "Roslyn",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 5,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Ruby",
+    "graphRecognition": false,
+    "semanticPilot": "SCIP Ruby",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 4,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "PHP",
+    "graphRecognition": false,
+    "semanticPilot": "PHP parser",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 2,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Shell",
+    "graphRecognition": false,
+    "semanticPilot": "ShellCheck comparison",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 2,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Terraform",
+    "graphRecognition": false,
+    "semanticPilot": "HCL",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 3,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  },
+  {
+    "language": "Dockerfiles",
+    "graphRecognition": false,
+    "semanticPilot": "Dockerfile parser",
+    "productionSemanticClaim": false,
+    "unknown": "dynamic resolution, generated inputs or incomplete provider coverage widen verification",
+    "baseline": "no mapping in intelligence parser",
+    "pilotCeiling": 2,
+    "admittedSemanticTiers": [],
+    "security": "separate rule-specific qualification required"
+  }
+]

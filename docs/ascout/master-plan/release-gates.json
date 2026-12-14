@@ -1,0 +1,44 @@
+{
+  "implementation": "NO-GO from plan alone",
+  "production": "NO-GO",
+  "gates": [
+    {
+      "id": "design",
+      "requiredEvidence": "A10 independent challenge and exact final commit review",
+      "status": "pending"
+    },
+    {
+      "id": "ci",
+      "requiredEvidence": "all required checks on exact SHA including 100% V8 diff coverage",
+      "status": "pending"
+    },
+    {
+      "id": "native",
+      "requiredEvidence": "3 OS x Node 22/24, denial and control, clean install upgrade rollback",
+      "status": "pending"
+    },
+    {
+      "id": "contracts",
+      "requiredEvidence": "ReceiptV1 and ClaimAssessmentV1 unchanged, loss accounting and truthful exits",
+      "status": "pending"
+    },
+    {
+      "id": "source",
+      "requiredEvidence": "Class C rights notices closure and parity for each transplant",
+      "status": "pending"
+    },
+    {
+      "id": "review",
+      "requiredEvidence": "A09 fresh context severity log, fix or withdraw all critical/high",
+      "status": "pending"
+    },
+    {
+      "id": "release",
+      "requiredEvidence": "explicit founder decision on release, signing and distribution",
+      "status": "pending"
+    }
+  ],
+  "authority": "Separate explicit founder authorization required before engineering including experiments. No execution permitted by this document.",
+  "planningReview": "V1 review only. V2 unreviewed.",
+  "validation": "not run"
+}
