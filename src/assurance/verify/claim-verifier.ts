@@ -816,9 +816,19 @@ export async function verifyClaimsV1(
     dirty: startSource.unstaged_changed_count > 0 || startSource.included_untracked_count > 0,
   };
   const sourceIdentity = `${startSource.head_sha}:${startSource.tree_digest}`;
-  const comparison = readWorkingTreeComparison(canonicalRoot, startSource.head_sha);
-  const actualChangedPaths = new Set<string>(comparison.changed_files.map((item) => item.path));
-  const changeKindByPath = new Map<string, string>(comparison.changed_files.map((item) => [item.path, item.change_kind]));
+  let cachedActualChangedPaths: Set<string> | null = null;
+  let cachedChangeKindByPath: Map<string, string> | null = null;
+  const ensureWorkingTreeComparison = (): {
+    readonly actualChangedPaths: Set<string>;
+    readonly changeKindByPath: Map<string, string>;
+  } => {
+    if (cachedActualChangedPaths === null || cachedChangeKindByPath === null) {
+      const comparison = readWorkingTreeComparison(canonicalRoot, startSource.head_sha);
+      cachedActualChangedPaths = new Set<string>(comparison.changed_files.map((item) => item.path));
+      cachedChangeKindByPath = new Map<string, string>(comparison.changed_files.map((item) => [item.path, item.change_kind]));
+    }
+    return { actualChangedPaths: cachedActualChangedPaths, changeKindByPath: cachedChangeKindByPath };
+  };
   const gitRef = `git:working-tree-comparison:${startSource.head_sha}:${startSource.tree_digest}`;
 
   const listed = listEvidenceManifestsV1(canonicalRoot);
@@ -848,6 +858,7 @@ export async function verifyClaimsV1(
     }
     if (predicate.kind === "files_changed" || predicate.kind === "files_created" || predicate.kind === "files_deleted") {
       const uniqueClaimed = validateClaimPathsArrayV1(canonicalRoot, predicate.paths, predicate.kind);
+      const { actualChangedPaths, changeKindByPath } = ensureWorkingTreeComparison();
       if (predicate.kind === "files_created") {
         const failed = uniqueClaimed.filter((p) => {
           const kind = changeKindByPath.get(p);
@@ -1355,7 +1366,10 @@ export async function verifyClaimsV1(
       const missingPaths: string[] = [];
       for (const rawEntry of predicate.paths) {
         const checked = validateContainedClaimPathV1(canonicalRoot, rawEntry, "feature_implemented path", true);
-        if (checked.kind === "error" || (predicate.require_diff === true && !actualChangedPaths.has(checked.pathRel))) {
+        if (
+          checked.kind === "error" ||
+          (predicate.require_diff === true && !ensureWorkingTreeComparison().actualChangedPaths.has(checked.pathRel))
+        ) {
           missingPaths.push(rawEntry);
         }
       }

@@ -449,6 +449,22 @@ describe("ascout verify & release qualification", { timeout: 180_000 }, () => {
     expect(nonMaskingRep.predicates[2]?.reason_code).toBe("HEURISTIC_FINDINGS_CANNOT_REFUTE");
     expect(nonMaskingRep.contradicting_evidence_refs).toContain(failCheck.evidence_id);
 
+    // Corrupt non-target file in store turns MISSING and intact bound predicates into INCOMPLETE (storeTampered branch)
+    writeFileSync(join(repo, ".ascout", "evidence", "corrupt.json"), "{bad", "utf8");
+    const partialTamperLoaded = loadClaimManifestV1(repo, "partial.json");
+    if (partialTamperLoaded.kind === "ok" && missLoaded.kind === "ok") {
+      const tamperedBound = await verifyClaimsV1(repo, "partial.json", {
+        version: 1,
+        claims: [{ id: "c-t-chk", kind: "tests_passed" }],
+      });
+      expect(tamperedBound.exit_code).toBe(4);
+      expect(tamperedBound.predicates[0]?.reason_code).toBe("TAMPERED_EVIDENCE");
+      const tamperedMissing = await verifyClaimsV1(repo, missLoaded.pathRel, missLoaded.manifest);
+      expect(tamperedMissing.verdict).toBe("INCOMPLETE");
+    }
+  });
+
+  it("enforces Amendment A10 Clause 3 clean pass resolution, CLI verify, source drift, and bound manifest tamper semantics", async () => {
     // Fresh clean repository: test check INCOMPLETE(4) + test PASS(0) -> INCOMPLETE, then check PASS(0) resolves check(4) -> VERIFIED (exit 0)
     const passRepo = makeGitRepo("ascout-p9-verpass-");
     writeFileSync(join(passRepo, "changed.ts"), "export const clean = 1;\n", "utf8");
@@ -523,20 +539,6 @@ describe("ascout verify & release qualification", { timeout: 180_000 }, () => {
       const mutatedRep = await verifyClaimsV1(passRepo, fullLoaded.pathRel, fullLoaded.manifest);
       expect(mutatedRep.exit_code).toBe(4);
       expect(mutatedRep.predicates[1]?.reason_code).toBe("TAMPERED_EVIDENCE");
-    }
-
-    // Corrupt non-target file in store turns MISSING and intact bound predicates into INCOMPLETE (storeTampered branch)
-    writeFileSync(join(repo, ".ascout", "evidence", "corrupt.json"), "{bad", "utf8");
-    const partialTamperLoaded = loadClaimManifestV1(repo, "partial.json");
-    if (partialTamperLoaded.kind === "ok" && missLoaded.kind === "ok") {
-      const tamperedBound = await verifyClaimsV1(repo, "partial.json", {
-        version: 1,
-        claims: [{ id: "c-t-chk", kind: "tests_passed" }],
-      });
-      expect(tamperedBound.exit_code).toBe(4);
-      expect(tamperedBound.predicates[0]?.reason_code).toBe("TAMPERED_EVIDENCE");
-      const tamperedMissing = await verifyClaimsV1(repo, missLoaded.pathRel, missLoaded.manifest);
-      expect(tamperedMissing.verdict).toBe("INCOMPLETE");
     }
   });
 
