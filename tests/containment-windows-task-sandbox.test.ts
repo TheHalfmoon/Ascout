@@ -66,7 +66,7 @@ describe("Windows command lines", () => {
       writeFileSync(shim, "@echo off\r\necho %*\r\n");
       const { app, commandLine } = windowsCommandLineV1(shim, ["a b", "c"]);
       expect(win32.basename(app).toLowerCase()).toBe("cmd.exe");
-      expect(commandLine).toMatch(/\/d \/s \/c /u);
+      expect(commandLine).toMatch(/\/d (?:\/e:on \/v:off )?\/s \/c /u);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
