@@ -94,6 +94,9 @@ export function evaluateScopedObligationsV2(
       JSON.stringify({
         spec_id: spec.spec_id,
         spec_digest: spec.spec_digest,
+        submitted_spec_digest: submission.spec_digest,
+        spec_digest_match: specDigestMatch,
+        passed,
         covered: [...covered].sort(),
         uncovered: [...uncovered].sort(),
         omitted_negative: [...omittedNegative].sort(),

@@ -50,6 +50,7 @@ const REQUIRED_STEPS: readonly MobileLifecycleStepV2[] = [
   "background_resume",
   "offline",
   "crash_recovery",
+  "upgrade",
   "uninstall",
 ] as const;
 
@@ -69,6 +70,9 @@ export function qualifyMobileProtocolRunV2(input: MobileProtocolRunInputV2): Mob
   const deviceAllowed = !(input.is_personal_device === true && input.owner_consent_personal_device !== true);
   if (!deviceAllowed) {
     reasons.push("PERSONAL_DEVICE_CONSENT_REQUIRED");
+  }
+  if ((input.target_class === "ios_simulator" || input.target_class === "physical_ios") && input.os !== "darwin") {
+    reasons.push(`IOS_TARGET_REQUIRES_DARWIN:${input.os}`);
   }
   if (!input.cleanup_verified) {
     reasons.push("CLEANUP_UNVERIFIED");

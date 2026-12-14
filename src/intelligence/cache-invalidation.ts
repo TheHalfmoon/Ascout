@@ -83,20 +83,39 @@ export function collectConfigWitnessDigestsV2(
   const out: Record<string, string> = {};
   for (const rel of candidates) {
     const cleanRel = rel.replace(/\\/gu, "/");
-    if (cleanRel.startsWith("/") || cleanRel.includes("..")) {
+    if (
+      cleanRel.length === 0 ||
+      cleanRel.startsWith("/") ||
+      /^[A-Za-z]:/u.test(cleanRel) ||
+      cleanRel.split("/").includes("..")
+    ) {
       throw new Error(`INVALID_WITNESS_PATH:${rel}`);
     }
-    const abs = join(root, ...cleanRel.split("/"));
-    if (!existsSync(abs)) {
-      out[cleanRel] = "ABSENT";
-      continue;
+    const parts = cleanRel.split("/");
+    let cur = root;
+    let blockedNonRegular = false;
+    let absent = false;
+    for (let i = 0; i < parts.length; i += 1) {
+      cur = join(cur, parts[i]!);
+      if (!existsSync(cur)) {
+        absent = true;
+        break;
+      }
+      const st = lstatSync(cur);
+      if (st.isSymbolicLink() || (i < parts.length - 1 && !st.isDirectory()) || (i === parts.length - 1 && !st.isFile())) {
+        blockedNonRegular = true;
+        break;
+      }
     }
-    const st = lstatSync(abs);
-    if (st.isSymbolicLink() || !st.isFile()) {
+    if (blockedNonRegular) {
       out[cleanRel] = "NON_REGULAR";
       continue;
     }
-    out[cleanRel] = createHash("sha256").update(readFileSync(abs)).digest("hex");
+    if (absent) {
+      out[cleanRel] = "ABSENT";
+      continue;
+    }
+    out[cleanRel] = createHash("sha256").update(readFileSync(cur)).digest("hex");
   }
   return out;
 }
@@ -197,9 +216,16 @@ export function canonicalSortedFactsDigestV2(records: readonly FileIndexRecordV1
       path: r.path,
       language: r.language,
       sha256: r.sha256,
+      byte_size: r.byte_size,
+      is_test: r.is_test,
       exports: [...r.exports].sort(),
       imports: [...r.imports].sort((x, y) => x.line - y.line || x.specifier.localeCompare(y.specifier)),
       symbols: [...r.symbols].sort((x, y) => x.line - y.line || x.name.localeCompare(y.name)),
+      calls: [...r.calls].sort((x, y) => x.line - y.line || x.callee.localeCompare(y.callee)),
+      type_relations: [...r.type_relations].sort((x, y) => x.line - y.line || x.target.localeCompare(y.target)),
+      env_refs: [...r.env_refs].sort((x, y) => x.line - y.line || x.name.localeCompare(y.name)),
+      routes: [...r.routes].sort((x, y) => x.line - y.line || x.path.localeCompare(y.path)),
+      schemas: [...r.schemas].sort((x, y) => x.line - y.line || x.name.localeCompare(y.name)),
     }));
   const canonicalJson = JSON.stringify(projected);
   return {
@@ -216,24 +242,25 @@ export interface ColdVsIncrementalParityResultV2 {
   readonly cold_ms: number;
   readonly reused_count: number;
   readonly reparsed_count: number;
+  readonly witness_digests_count: number;
 }
 
 /**
  * Verifies that an incremental index update after non-file config, generator, rename, or lockfile
- * edits matches a fresh cold build byte-for-byte on sorted indexed facts.
+ * edits matches a genuine clean cold build (with cache disabled) byte-for-byte on sorted facts.
  */
 export function compareIncrementalVsCleanFactsV2(
   repoRoot: string,
   extraWitnessFiles: readonly string[] = [],
 ): ColdVsIncrementalParityResultV2 {
   const tIncStart = Date.now();
-  collectConfigWitnessDigestsV2(repoRoot, extraWitnessFiles);
-  const incResult = buildOrUpdateRepoIndexV1(repoRoot, { persist: true });
+  const witnesses = collectConfigWitnessDigestsV2(repoRoot, extraWitnessFiles);
+  const incResult = buildOrUpdateRepoIndexV1(repoRoot, { persist: true, useCache: true });
   const incMs = Math.max(0, Date.now() - tIncStart);
   const incFacts = canonicalSortedFactsDigestV2(incResult.records);
 
   const tColdStart = Date.now();
-  const coldResult = buildOrUpdateRepoIndexV1(repoRoot, { persist: false });
+  const coldResult = buildOrUpdateRepoIndexV1(repoRoot, { persist: false, useCache: false });
   const coldMs = Math.max(0, Date.now() - tColdStart);
   const coldFacts = canonicalSortedFactsDigestV2(coldResult.records);
 
@@ -245,5 +272,6 @@ export function compareIncrementalVsCleanFactsV2(
     cold_ms: coldMs,
     reused_count: incResult.stats.reused_count,
     reparsed_count: incResult.stats.reparsed_count,
+    witness_digests_count: Object.keys(witnesses).length,
   };
 }

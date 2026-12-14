@@ -21,7 +21,6 @@ export interface FindingEvidenceRecordV2 {
   readonly role: ObservationRoleV2;
   readonly obligation_id?: string;
   readonly verified_hint?: boolean;
-  readonly external_prerequisite?: string;
 }
 
 export interface FindingCandidateSpecV2 {
@@ -74,21 +73,24 @@ export function reduceFindingStateV2(
   graph: ValidatedSidecarGraphV2,
   context: ExpectedApplicabilityContextV2,
 ): ReducedFindingResultV2 {
+  const cleanPath = candidate.subject_path.replace(/\\/gu, "/");
   const symbolPart = candidate.symbol ?? "";
-  const instanceId = `inst:${stableDigest(`${candidate.subject_path}|${symbolPart}|${candidate.condition}|${candidate.start_line}`)}`;
-  const continuityKey = `cont:${stableDigest(`${candidate.subject_path}|${symbolPart}|${candidate.condition}`)}`;
+  const instanceId = `inst:${stableDigest(`${candidate.rule_id}|${cleanPath}|${symbolPart}|${candidate.condition}|${candidate.start_line}`)}`;
+  const continuityKey = `cont:${stableDigest(`${candidate.rule_id}|${cleanPath}|${symbolPart}|${candidate.condition}`)}`;
   const transition =
     candidate.prior_revision_state !== undefined
       ? `recomputed_from:${candidate.prior_revision_state}`
       : null;
 
-  const cleanPath = candidate.subject_path.replace(/\\/gu, "/");
   if (
     candidate.rule_id.trim().length === 0 ||
+    candidate.condition.trim().length === 0 ||
     cleanPath.length === 0 ||
     cleanPath.startsWith("/") ||
+    /^[A-Za-z]:/u.test(cleanPath) ||
     cleanPath.split("/").includes("..") ||
     !Number.isInteger(candidate.start_line) ||
+    !Number.isInteger(candidate.max_line) ||
     candidate.start_line < 1 ||
     candidate.max_line < 1 ||
     candidate.start_line > candidate.max_line
@@ -145,8 +147,11 @@ export function reduceFindingStateV2(
     .filter((r) => r.role === "deterministic_disproof")
     .map((r) => r.observation.id);
 
-  // Step 2: applicable conflict (including counterevidence alongside VERIFIED hint or factual support)
-  if (conflictIds.length > 0 && supportIds.length > 0) {
+  // Step 2: applicable conflict (including counterevidence OR disproof competing against support)
+  if (
+    (conflictIds.length > 0 && supportIds.length > 0) ||
+    (disproofIds.length > 0 && factualSupportIds.length > 0)
+  ) {
     return {
       instance_id: instanceId,
       continuity_key: continuityKey,
@@ -158,7 +163,7 @@ export function reduceFindingStateV2(
       independent_non_opinion_roots: [],
       satisfied_obligation_ids: [],
       missing_obligation_ids: [...candidate.required_obligation_ids],
-      conflict_observation_ids: Array.from(new Set(conflictIds)).sort(),
+      conflict_observation_ids: Array.from(new Set([...conflictIds, ...disproofIds])).sort(),
       missing_external_prerequisite: null,
       loss_accounting: loss,
     };
@@ -192,12 +197,14 @@ export function reduceFindingStateV2(
   const missingObligations = candidate.required_obligation_ids.filter((id) => !satisfiedObligations.has(id));
   const indep = evaluateRootIndependenceV2(graph, factualSupportIds, candidate.failure_mode);
 
-  // Step 4: CONFIRMED requires all finding-specific obligations, zero conflicts, and zero unresolved applicability
+  // Step 4: CONFIRMED requires all obligations, zero conflicts, complete lineage, zero unresolved items
   if (
     candidate.required_obligation_ids.length > 0 &&
     missingObligations.length === 0 &&
     conflictIds.length === 0 &&
-    unresolvedCount === 0
+    unresolvedCount === 0 &&
+    !graph.truncated &&
+    indep.unknown_lineage_ids.length === 0
   ) {
     return {
       instance_id: instanceId,

@@ -44,7 +44,12 @@ export function evaluateOwnedRuntimeLifecycleV2(input: OwnedRuntimeLifecycleInpu
   if (!input.durable_write_verified) reasons.push("DURABLE_WRITE_UNVERIFIED");
   if (!input.queue_drained) reasons.push("QUEUE_NOT_DRAINED");
   if (!input.restart_persistence_verified) reasons.push("RESTART_PERSISTENCE_FAILED");
-  if (!input.graceful_shutdown_ok || input.shutdown_ms > input.max_shutdown_ms) {
+  if (
+    !input.graceful_shutdown_ok ||
+    !Number.isFinite(input.shutdown_ms) ||
+    input.shutdown_ms < 0 ||
+    input.shutdown_ms > input.max_shutdown_ms
+  ) {
     reasons.push("GRACEFUL_SHUTDOWN_FAILED");
   }
   if (input.surviving_orphan_pids.length > 0) {

@@ -47,6 +47,7 @@ function buildValidScipBuffer(opts: { version?: number; toolName?: string; root?
     ...fieldVarint(1, opts.version ?? 0),
     ...fieldBytes(2, toolInfo),
     ...fieldStr(3, opts.root ?? "file:///repo"),
+    ...fieldVarint(4, 1),
     ...(opts.includeUnknown ? fieldVarint(94, 7) : []),
   ];
   const packedRange = [...encodeVarint(1), ...encodeVarint(0), ...encodeVarint(1), ...encodeVarint(6)];
@@ -158,8 +159,13 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
       expect(report.edges.find((e) => e.specifier === "../../outside/escape")?.status).toBe("unresolved");
       expect(report.edges.find((e) => e.specifier === "@app/types")?.status).toBe("declaration_only");
       expect(report.edges.find((e) => e.specifier === "./missing-file")?.status).toBe("unresolved");
+      expect(report.edges.find((e) => e.specifier === "../lib-link/x")?.status).toBe("unresolved");
       expect(report.edges.find((e) => e.specifier === "./dyn")?.status).toBe("unresolved");
       expect(report.negative_lookups.length).toBeGreaterThanOrEqual(1);
+
+      expect(() =>
+        resolveTypeScriptImportsWithCompilerV2(repo, [{ from_file: "../escape.ts", specifier: "./a" }]),
+      ).toThrow(/INVALID_QUERY_FROM_FILE/);
 
       const emptyCfgReport = resolveTypeScriptImportsWithCompilerV2(
         repo,
@@ -249,14 +255,42 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
       );
       expect(syag.cannot_certify_own_exclusions).toBe(true);
       expect(() =>
+        ingestSyagProjectionV1(
+          { schema_version: 1, generation_id: "g", head_sha: "h1", tree_digest: "t1", edges: [{ from_file: "../esc", to_file: "b" }] },
+          "h1",
+          "t1",
+        ),
+      ).toThrow(/INVALID_SYAG_EDGE_PATH/);
+      expect(() =>
         ingestSyagProjectionV1({ schema_version: 2, generation_id: "g", head_sha: "h1", tree_digest: "t1", edges: [] }, "h1", "t1"),
       ).toThrow(/UNSUPPORTED_SYAG_SCHEMA_VERSION/);
+      expect(() =>
+        ingestSyagProjectionV1(
+          { schema_version: 1, generation_id: "g", head_sha: "h1", tree_digest: "t1", edges: [{ from_file: "../esc", to_file: "b" }] },
+          "h1",
+          "t1",
+        ),
+      ).toThrow(/INVALID_SYAG_EDGE_PATH/);
       expect(() =>
         ingestSyagProjectionV1({ schema_version: 1, generation_id: " ", head_sha: "h1", tree_digest: "t1", edges: [] }, "h1", "t1"),
       ).toThrow(/EMPTY_SYAG_GENERATION_ID/);
       expect(() =>
+        ingestSyagProjectionV1(
+          { schema_version: 1, generation_id: "g", head_sha: "h1", tree_digest: "t1", edges: [{ from_file: "../esc", to_file: "b" }] },
+          "h1",
+          "t1",
+        ),
+      ).toThrow(/INVALID_SYAG_EDGE_PATH/);
+      expect(() =>
         ingestSyagProjectionV1({ schema_version: 1, generation_id: "g", head_sha: "old", tree_digest: "t1", edges: [] }, "h1", "t1"),
       ).toThrow(/SYAG_REVISION_MISMATCH/);
+      expect(() =>
+        ingestSyagProjectionV1(
+          { schema_version: 1, generation_id: "g", head_sha: "h1", tree_digest: "t1", edges: [{ from_file: "../esc", to_file: "b" }] },
+          "h1",
+          "t1",
+        ),
+      ).toThrow(/INVALID_SYAG_EDGE_PATH/);
       expect(() =>
         ingestSyagProjectionV1(
           { schema_version: 1, generation_id: "g", head_sha: "h1", tree_digest: "t1", edges: [{ from_file: "a", to_file: "b" }] },
@@ -301,16 +335,23 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
     // Reject format swaps, oversized buffers, unsupported versions, path traversals, and malformed ranges
     expect(() => parseScipOrSyagIndexV2("{}", "scip_protobuf_v1")).toThrow(/FORMAT_SELECTOR_MISMATCH/);
     expect(() => parseScipOrSyagIndexV2(Buffer.from("{}"), "syag_json_v1")).toThrow(/FORMAT_SELECTOR_MISMATCH/);
+    expect(() => parseScipOrSyagIndexV2("{bad-json", "syag_json_v1")).toThrow(/INVALID_SYAG_JSON_INDEX/);
     expect(() => parseScipOrSyagIndexV2("{}", "syag_json_v1")).toThrow(/INVALID_SYAG_JSON_INDEX/);
+    expect(() =>
+      parseScipOrSyagIndexV2(
+        JSON.stringify({ head_sha: "h1", documents: [{ relative_path: "../esc.ts", symbols: [] }] }),
+        "syag_json_v1",
+      ),
+    ).toThrow(/INVALID_SYAG_DOCUMENT_ENTRY/);
     expect(() => parseScipOrSyagIndexV2(Buffer.alloc(16), "scip_protobuf_v1", { max_bytes: 8 })).toThrow(/SCIP_PAYLOAD_TOO_LARGE/);
     expect(() => parseScipOrSyagIndexV2(buildValidScipBuffer({ version: 2 }), "scip_protobuf_v1")).toThrow(/UNSUPPORTED_SCIP_PROTOCOL_VERSION/);
     expect(() => parseScipOrSyagIndexV2(buildValidScipBuffer({ toolName: "" }), "scip_protobuf_v1")).toThrow(/MISSING_SCIP_METADATA_OR_PRODUCER/);
     expect(() => parseScipOrSyagIndexV2(buildValidScipBuffer(), "scip_protobuf_v1", { expected_project_root: "other" })).toThrow(/SCIP_PROJECT_ROOT_MISMATCH/);
     expect(() => parseScipOrSyagIndexV2(buildValidScipBuffer({ relPath: "/abs.ts" }), "scip_protobuf_v1")).toThrow(/INVALID_SCIP_DOCUMENT_PATH/);
 
-    // Truncated / malformed wire errors
+    // Truncated / malformed wire errors (10-byte standard -1 varint supported as negative coordinate; 11+ byte fails)
     expect(() => parseScipOrSyagIndexV2(Uint8Array.from([0x80]), "scip_protobuf_v1")).toThrow(/TRUNCATED_PROTOBUF_VARINT/);
-    expect(() => parseScipOrSyagIndexV2(Uint8Array.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80]), "scip_protobuf_v1")).toThrow(/MALFORMED_PROTOBUF_VARINT/);
+    expect(() => parseScipOrSyagIndexV2(Uint8Array.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80]), "scip_protobuf_v1")).toThrow(/MALFORMED_PROTOBUF_VARINT/);
     expect(() => parseScipOrSyagIndexV2(Uint8Array.from([(1 << 3) | 2, 10, 1]), "scip_protobuf_v1")).toThrow(/TRUNCATED_PROTOBUF_LENGTH_DELIMITED/);
     expect(() => parseScipOrSyagIndexV2(Uint8Array.from([(99 << 3) | 1, 1]), "scip_protobuf_v1")).toThrow(/TRUNCATED_PROTOBUF_64BIT/);
     expect(() => parseScipOrSyagIndexV2(Uint8Array.from([(99 << 3) | 5, 1]), "scip_protobuf_v1")).toThrow(/TRUNCATED_PROTOBUF_32BIT/);
@@ -322,9 +363,10 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
     ]);
     expect(() => parseScipOrSyagIndexV2(badRangeLen, "scip_protobuf_v1")).toThrow(/INVALID_SCIP_RANGE_LENGTH/);
 
+    const negVarint10 = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01];
     const negRange = Buffer.from([
       ...fieldBytes(1, [...fieldStr(3, "file:///r"), ...fieldBytes(2, fieldStr(1, "tool"))]),
-      ...fieldBytes(2, [...fieldStr(1, "a.ts"), ...fieldBytes(2, fieldBytes(1, [...encodeVarint(-1), 0, 1]))]),
+      ...fieldBytes(2, [...fieldStr(1, "a.ts"), ...fieldBytes(2, fieldBytes(1, [...negVarint10, 0, 1]))]),
     ]);
     expect(() => parseScipOrSyagIndexV2(negRange, "scip_protobuf_v1")).toThrow(/NEGATIVE_SCIP_RANGE_COORDINATE/);
 

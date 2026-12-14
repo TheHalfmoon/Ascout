@@ -49,21 +49,25 @@ export interface ParsedSyagJsonIndexV2 {
 const MAX_DEFAULT_SCIP_BYTES = 8 * 1024 * 1024;
 const KNOWN_ROLE_MASK = 0b111111; // bits 0..5 defined by official scip.proto SymbolRole
 
-function readVarint(buf: Uint8Array, state: { offset: number }, end: number): number {
-  let result = 0;
-  let shift = 0;
-  while (state.offset < end) {
-    const byte = buf[state.offset++]!;
-    result |= (byte & 0x7f) << shift;
-    if ((byte & 0x80) === 0) {
-      return result >>> 0;
+function readVarint64(buf: Uint8Array, state: { offset: number }, end: number): bigint {
+  let result = 0n;
+  let shift = 0n;
+  for (let i = 0; i < 10; i += 1) {
+    if (state.offset >= end) {
+      throw new Error("TRUNCATED_PROTOBUF_VARINT");
     }
-    shift += 7;
-    if (shift > 35) {
-      throw new Error("MALFORMED_PROTOBUF_VARINT");
+    const byte = BigInt(buf[state.offset++]!);
+    result |= (byte & 0x7fn) << shift;
+    if ((byte & 0x80n) === 0n) {
+      return result;
     }
+    shift += 7n;
   }
-  throw new Error("TRUNCATED_PROTOBUF_VARINT");
+  throw new Error("MALFORMED_PROTOBUF_VARINT");
+}
+
+function readVarint(buf: Uint8Array, state: { offset: number }, end: number): number {
+  return Number(BigInt.asUintN(32, readVarint64(buf, state, end)));
 }
 
 function readBytesSlice(buf: Uint8Array, state: { offset: number }, end: number): { readonly start: number; readonly end: number } {
@@ -78,7 +82,7 @@ function readBytesSlice(buf: Uint8Array, state: { offset: number }, end: number)
 
 function skipField(buf: Uint8Array, wireType: number, state: { offset: number }, end: number): void {
   if (wireType === 0) {
-    readVarint(buf, state, end);
+    readVarint64(buf, state, end);
   } else if (wireType === 1) {
     if (state.offset + 8 > end) throw new Error("TRUNCATED_PROTOBUF_64BIT");
     state.offset += 8;
@@ -186,10 +190,10 @@ function parseOccurrence(buf: Uint8Array, start: number, end: number): {
       const packed = readBytesSlice(buf, state, end);
       const pState = { offset: packed.start };
       while (pState.offset < packed.end) {
-        range.push(readVarint(buf, pState, packed.end) | 0);
+        range.push(Number(BigInt.asIntN(32, readVarint64(buf, pState, packed.end))));
       }
     } else if (field === 1 && wire === 0) {
-      range.push(readVarint(buf, state, end) | 0);
+      range.push(Number(BigInt.asIntN(32, readVarint64(buf, state, end))));
     } else if (field === 2 && wire === 2) {
       const s = readBytesSlice(buf, state, end);
       symbol = decodeUtf8(buf, s.start, s.end);
@@ -220,6 +224,16 @@ function parseOccurrence(buf: Uint8Array, start: number, end: number): {
     unknownFields,
     unknownRoles,
   };
+}
+
+function isValidRelativeRepoPath(relativePath: string): boolean {
+  return (
+    relativePath.length > 0 &&
+    !relativePath.startsWith("/") &&
+    !relativePath.includes("\\") &&
+    !/^[A-Za-z]:/u.test(relativePath) &&
+    !relativePath.split("/").includes("..")
+  );
 }
 
 function parseDocument(buf: Uint8Array, start: number, end: number): {
@@ -262,12 +276,7 @@ function parseDocument(buf: Uint8Array, start: number, end: number): {
     }
   }
 
-  if (
-    relativePath.length === 0 ||
-    relativePath.startsWith("/") ||
-    relativePath.includes("\\") ||
-    relativePath.split("/").includes("..")
-  ) {
+  if (!isValidRelativeRepoPath(relativePath)) {
     throw new Error(`INVALID_SCIP_DOCUMENT_PATH:${relativePath}`);
   }
 
@@ -319,6 +328,8 @@ function parseMetadata(buf: Uint8Array, start: number, end: number): {
     } else if (field === 3 && wire === 2) {
       const s = readBytesSlice(buf, state, end);
       projectRoot = decodeUtf8(buf, s.start, s.end);
+    } else if (field === 4 && wire === 0) {
+      readVarint(buf, state, end); // text_document_encoding (UTF8/UTF16/UTF32)
     } else {
       unknownFields += 1;
       skipField(buf, wire, state, end);
@@ -349,14 +360,32 @@ export function parseScipOrSyagIndexV2(
     if (typeof payload !== "string") {
       throw new Error("FORMAT_SELECTOR_MISMATCH:syag_json_v1 requires UTF-8 JSON text");
     }
-    const parsed = JSON.parse(payload) as Partial<ParsedSyagJsonIndexV2> | null;
+    let parsed: Partial<ParsedSyagJsonIndexV2> | null;
+    try {
+      parsed = JSON.parse(payload) as Partial<ParsedSyagJsonIndexV2> | null;
+    } catch {
+      throw new Error("INVALID_SYAG_JSON_INDEX");
+    }
     if (
       parsed === null ||
       typeof parsed !== "object" ||
       typeof parsed.head_sha !== "string" ||
+      parsed.head_sha.trim().length === 0 ||
       !Array.isArray(parsed.documents)
     ) {
       throw new Error("INVALID_SYAG_JSON_INDEX");
+    }
+    for (const doc of parsed.documents) {
+      if (
+        typeof doc !== "object" ||
+        doc === null ||
+        typeof doc.relative_path !== "string" ||
+        !isValidRelativeRepoPath(doc.relative_path) ||
+        !Array.isArray(doc.symbols) ||
+        doc.symbols.some((s: unknown) => typeof s !== "string")
+      ) {
+        throw new Error("INVALID_SYAG_DOCUMENT_ENTRY");
+      }
     }
     return {
       format: "syag_json_v1",

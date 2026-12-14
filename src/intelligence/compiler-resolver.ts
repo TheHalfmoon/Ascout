@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, posix, relative, resolve } from "node:path";
 
+import { readBoundedRegularFileV1 } from "../evidence/cas-store.js";
 import type { NegativeLookupWitnessV2 } from "./cache-invalidation.js";
 
 export type EdgeProviderKindV2 =
@@ -88,10 +89,37 @@ interface MinimalTsResolutionHost {
 
 function normalizeContainedRelPath(rootAbs: string, targetAbs: string): string | null {
   const rel = relative(rootAbs, targetAbs).replace(/\\/gu, "/");
-  if (rel.length === 0 || rel.startsWith("..") || isAbsolute(rel)) {
+  if (rel.length === 0 || rel.startsWith("..") || isAbsolute(rel) || /^[A-Za-z]:/u.test(rel)) {
     return null;
   }
   return posix.normalize(rel);
+}
+
+const MAX_TS_READ_BYTES = 4 * 1024 * 1024;
+
+function walkPhysicalSegmentsV2(
+  canonicalRoot: string,
+  rel: string,
+  expectDir: boolean,
+): string | null {
+  const parts = rel.split("/").filter((p) => p.length > 0);
+  if (parts.length === 0 || parts[0] === ".git") {
+    return null;
+  }
+  let cur = canonicalRoot;
+  for (let i = 0; i < parts.length; i += 1) {
+    cur = join(cur, parts[i]!);
+    const st = lstatSync(cur, { throwIfNoEntry: false });
+    if (st === undefined || st.isSymbolicLink()) {
+      return null;
+    }
+    if (i < parts.length - 1 || expectDir) {
+      if (!st.isDirectory()) return null;
+    } else if (!st.isFile()) {
+      return null;
+    }
+  }
+  return cur;
 }
 
 function loadOptionalTsCompiler(
@@ -129,12 +157,15 @@ export function resolveTypeScriptImportsWithCompilerV2(
     readonly loadModule?: (id: string) => unknown;
   } = {},
 ): CompilerResolutionReportV2 {
-  const rootAbs = resolve(repoRoot);
+  const rootAbs = realpathSync.native(resolve(repoRoot));
   const sourceSnapshot = options.sourceSnapshot ?? "working-tree";
   const tsMod = loadOptionalTsCompiler(options.loadModule ?? defaultRequire);
-  const tsconfigRel = (options.tsconfigPath ?? "tsconfig.json").replace(/\\/gu, "/");
-  const tsconfigAbs = join(rootAbs, ...tsconfigRel.split("/"));
-  const rawTsconfig = existsSync(tsconfigAbs) ? readFileSync(tsconfigAbs, "utf8") : "{}";
+  const rawTsconfigInput = (options.tsconfigPath ?? "tsconfig.json").replace(/\\/gu, "/");
+  const safeTsconfigRel = normalizeContainedRelPath(rootAbs, resolve(rootAbs, rawTsconfigInput));
+  const safeTsconfigAbs = safeTsconfigRel !== null ? walkPhysicalSegmentsV2(rootAbs, safeTsconfigRel, false) : null;
+  const tsconfigRead = safeTsconfigAbs !== null ? readBoundedRegularFileV1(safeTsconfigAbs, MAX_TS_READ_BYTES) : null;
+  const rawTsconfig = tsconfigRead !== null && tsconfigRead.kind === "ok" ? tsconfigRead.bytes.toString("utf8") : "{}";
+  const tsconfigAbs = safeTsconfigAbs ?? join(rootAbs, "tsconfig.json");
   const configDigest = createHash("sha256").update(rawTsconfig, "utf8").digest("hex");
 
   if (tsMod === null) {
@@ -190,23 +221,20 @@ export function resolveTypeScriptImportsWithCompilerV2(
   const safeHost = {
     fileExists: (fileName: string): boolean => {
       const rel = normalizeContainedRelPath(rootAbs, resolve(fileName));
-      if (rel === null || rel.startsWith(".git/") || rel === ".git") return false;
-      const full = resolve(rootAbs, ...rel.split("/"));
-      return existsSync(full) && !lstatSync(full).isSymbolicLink() && lstatSync(full).isFile();
+      return rel !== null && walkPhysicalSegmentsV2(rootAbs, rel, false) !== null;
     },
     readFile: (fileName: string): string | undefined => {
       const rel = normalizeContainedRelPath(rootAbs, resolve(fileName));
-      if (rel === null || rel.startsWith(".git/")) return undefined;
-      const full = resolve(rootAbs, ...rel.split("/"));
-      if (!existsSync(full) || lstatSync(full).isSymbolicLink() || !lstatSync(full).isFile()) return undefined;
-      return readFileSync(full, "utf8");
+      const full = rel !== null ? walkPhysicalSegmentsV2(rootAbs, rel, false) : null;
+      if (full === null) return undefined;
+      const res = readBoundedRegularFileV1(full, MAX_TS_READ_BYTES);
+      return res.kind === "ok" ? res.bytes.toString("utf8") : undefined;
     },
     directoryExists: (dirName: string): boolean => {
       const resolved = resolve(dirName);
       if (resolved === rootAbs) return true;
       const rel = normalizeContainedRelPath(rootAbs, resolved);
-      if (rel === null || rel.startsWith(".git/") || rel === ".git") return false;
-      return existsSync(resolved) && !lstatSync(resolved).isSymbolicLink() && lstatSync(resolved).isDirectory();
+      return rel !== null && walkPhysicalSegmentsV2(rootAbs, rel, true) !== null;
     },
   };
 
@@ -215,7 +243,10 @@ export function resolveTypeScriptImportsWithCompilerV2(
   const negativeLookups: NegativeLookupWitnessV2[] = [];
 
   for (const query of queries) {
-    const cleanFrom = posix.normalize(query.from_file.replace(/\\/gu, "/"));
+    const cleanFrom = normalizeContainedRelPath(rootAbs, resolve(rootAbs, query.from_file.replace(/\\/gu, "/")));
+    if (cleanFrom === null) {
+      throw new Error(`INVALID_QUERY_FROM_FILE:${query.from_file}`);
+    }
     const isDynamic = Boolean(query.is_dynamic);
     const isTypeOnly = Boolean(query.is_type_only);
     if (isDynamic) {
@@ -349,20 +380,34 @@ export function ingestSyagProjectionV1(
     generation_id: projection.generation_id,
     head_sha: projection.head_sha,
     tree_digest: projection.tree_digest,
-    edges: projection.edges.map((e) => ({
-      from_file: posix.normalize(e.from_file.replace(/\\/gu, "/")),
-      specifier: e.symbol ?? e.to_file,
-      declaration_target: posix.normalize(e.to_file.replace(/\\/gu, "/")),
-      runtime_target: posix.normalize(e.to_file.replace(/\\/gu, "/")),
-      status: "resolved",
-      is_type_only: false,
-      is_dynamic: false,
-      provider: "syag_projection",
-      provider_revision: projection.generation_id,
-      language: "mixed",
-      config_witness_digest: projection.tree_digest,
-      source_snapshot: projection.head_sha,
-    })),
+    edges: projection.edges.map((e) => {
+      const cleanFrom = e.from_file.replace(/\\/gu, "/");
+      const cleanTo = e.to_file.replace(/\\/gu, "/");
+      if (
+        cleanFrom.startsWith("/") ||
+        cleanTo.startsWith("/") ||
+        /^[A-Za-z]:/u.test(cleanFrom) ||
+        /^[A-Za-z]:/u.test(cleanTo) ||
+        cleanFrom.split("/").includes("..") ||
+        cleanTo.split("/").includes("..")
+      ) {
+        throw new Error(`INVALID_SYAG_EDGE_PATH:${cleanFrom}->${cleanTo}`);
+      }
+      return {
+        from_file: posix.normalize(cleanFrom),
+        specifier: e.symbol ?? cleanTo,
+        declaration_target: posix.normalize(cleanTo),
+        runtime_target: posix.normalize(cleanTo),
+        status: "resolved",
+        is_type_only: false,
+        is_dynamic: false,
+        provider: "syag_projection",
+        provider_revision: projection.generation_id,
+        language: "mixed",
+        config_witness_digest: projection.tree_digest,
+        source_snapshot: projection.head_sha,
+      };
+    }),
     cannot_certify_own_exclusions: true,
   };
 }

@@ -106,7 +106,20 @@ describe("wave2 Order V finding-state reducer and non-destructive instances", ()
     expect(invalidLine.state).toBe("REJECTED");
     expect(invalidLine.loss_accounting[0]?.kind).toBe("candidate_rejected");
 
-    // Step 3: deterministic disproof
+    // Step 2: applicable deterministic disproof + competing factual support -> DISPUTED (never CONFIRMED)
+    const disproofConflict = reduceFindingStateV2(
+      BASE_CAND,
+      [
+        { observation: detA, role: "obligation_witness", obligation_id: "obl-1" },
+        { observation: disproof, role: "deterministic_disproof" },
+      ],
+      graph,
+      CTX,
+    );
+    expect(disproofConflict.state).toBe("DISPUTED");
+    expect(disproofConflict.conflict_observation_ids).toEqual(["disproof"]);
+
+    // Step 3: deterministic disproof without factual support -> REJECTED
     const disproved = reduceFindingStateV2(
       BASE_CAND,
       [{ observation: disproof, role: "deterministic_disproof" }],
@@ -115,6 +128,21 @@ describe("wave2 Order V finding-state reducer and non-destructive instances", ()
     );
     expect(disproved.state).toBe("REJECTED");
     expect(disproved.state_reason).toContain("DETERMINISTIC_DISPROOF");
+
+    // Step 4 blocked on truncated lineage graph
+    const truncGraph = buildSidecarLineageGraphV2([detA, detB], [], { max_nodes: 1 });
+    const blockedTrunc = reduceFindingStateV2(
+      BASE_CAND,
+      [{ observation: detA, role: "obligation_witness", obligation_id: "obl-1" }],
+      truncGraph,
+      CTX,
+    );
+    expect(blockedTrunc.state).toBe("UNCONFIRMED");
+
+    // Step 1 rejects non-integer max_line
+    expect(
+      reduceFindingStateV2({ ...BASE_CAND, max_line: Number.NaN }, [], graph, CTX).state,
+    ).toBe("REJECTED");
 
     // Step 5: EXTERNALLY_UNTESTABLE
     const extUntestable = reduceFindingStateV2(

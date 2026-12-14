@@ -25,6 +25,7 @@ export interface BrowserJourneyQualificationInputV2 {
   readonly offline_recovery_verified: boolean;
   readonly recovery_ms: number;
   readonly max_recovery_ms: number;
+  readonly max_visual_diff_ratio?: number;
   readonly viewports: readonly BrowserJourneyViewportResultV2[];
   readonly raw_trace_lines: readonly string[];
 }
@@ -54,10 +55,16 @@ export function qualifyBrowserJourneyV2(
   if (!input.form_validation_verified) reasons.push("FORM_VALIDATION_UNVERIFIED");
   if (!input.backend_durable_state_verified) reasons.push("BACKEND_STATE_UNVERIFIED");
   if (!input.persistence_after_reload_verified) reasons.push("RELOAD_PERSISTENCE_UNVERIFIED");
-  if (!input.offline_recovery_verified || input.recovery_ms > input.max_recovery_ms) {
+  if (
+    !input.offline_recovery_verified ||
+    !Number.isFinite(input.recovery_ms) ||
+    input.recovery_ms < 0 ||
+    input.recovery_ms > input.max_recovery_ms
+  ) {
     reasons.push("OFFLINE_RECOVERY_FAILED");
   }
 
+  const maxVisualDiff = input.max_visual_diff_ratio ?? 0.05;
   const seenViewports = new Set(input.viewports.map((v) => v.viewport));
   if (!seenViewports.has("desktop") || !seenViewports.has("mobile")) {
     reasons.push("DUAL_VIEWPORT_COVERAGE_MISSING");
@@ -66,8 +73,11 @@ export function qualifyBrowserJourneyV2(
     if (!vp.navigation_ok || vp.console_error_count > 0 || vp.failed_network_requests > 0) {
       reasons.push(`VIEWPORT_RUNTIME_ERROR:${vp.viewport}`);
     }
-    if (vp.accessibility_violations > 0) {
+    if (!Number.isInteger(vp.accessibility_violations) || vp.accessibility_violations > 0) {
       reasons.push(`ACCESSIBILITY_VIOLATIONS:${vp.viewport}:${vp.accessibility_violations}`);
+    }
+    if (!Number.isFinite(vp.visual_diff_ratio) || vp.visual_diff_ratio < 0 || vp.visual_diff_ratio > maxVisualDiff) {
+      reasons.push(`VISUAL_DIFF_EXCEEDED:${vp.viewport}`);
     }
   }
 

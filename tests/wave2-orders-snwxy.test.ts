@@ -43,7 +43,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
     expect(cleanScope.completeness).toBe("complete_within_scope");
 
     const hostile = replaySentrdelBundleV2({
-      schema_version: 2,
+      schema_version: 9 as 2,
       producer_revision: "wrong-rev",
       producer_tree: SENTRDEL_PINNED_TREE,
       pin_ref: SENTRDEL_PIN_REF,
@@ -55,7 +55,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
           language: "ts",
           file_path: "src/a.ts",
           line: 1,
-          bucket: "supported",
+          bucket: "bad-bucket" as "supported",
           summary: "escalate",
           requests_policy_override: true,
           requests_global_pass: true,
@@ -65,7 +65,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
       ],
     });
     expect(hostile.donor_policy_rejected).toBe(true);
-    expect(hostile.rejection_reasons).toHaveLength(5);
+    expect(hostile.rejection_reasons).toHaveLength(7);
     expect(hostile.normalized_observations).toEqual([]);
   });
 
@@ -87,6 +87,15 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
     });
     expect(pass.passed).toBe(true);
     expect(pass.external_claim_ignored).toBe(true);
+
+    const sameDataWrongDigest = evaluateScopedObligationsV2(spec, {
+      spec_digest: "sha256:drifted",
+      changed_paths: ["src/feature/impl.ts"],
+      observed_contract_digests: { "src/feature/contract.ts": "sha256:c1" },
+      witness_map: { "req-1": ["w1"], "req-neg": ["w2"] },
+    });
+    expect(sameDataWrongDigest.passed).toBe(false);
+    expect(sameDataWrongDigest.trace_digest).not.toBe(pass.trace_digest);
 
     const violations = evaluateScopedObligationsV2(spec, {
       spec_digest: "sha256:other",
@@ -148,6 +157,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
     expect(navWithoutBackend.passed).toBe(false);
     expect(navWithoutBackend.failure_reasons).toContain("BACKEND_STATE_UNVERIFIED");
     expect(navWithoutBackend.failure_reasons).toContain("DUAL_VIEWPORT_COVERAGE_MISSING");
+    expect(navWithoutBackend.failure_reasons).toContain("VISUAL_DIFF_EXCEEDED:desktop");
   });
 
   it("Order X separates simulated vs physical mobile cells and enforces Artemis pin + consent", () => {
@@ -160,6 +170,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
       "background_resume",
       "offline",
       "crash_recovery",
+      "upgrade",
       "uninstall",
     ];
     const emu = qualifyMobileProtocolRunV2({
@@ -194,7 +205,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
       donor_sha: "wrong-sha",
       provenance_ref: MOBILE_ARTEMIS_PROVENANCE_REF,
       target_class: "ios_simulator",
-      os: "darwin",
+      os: "linux",
       app_hash: "app-3",
       framework: "xctest_corelibs",
       is_personal_device: true,
@@ -204,6 +215,7 @@ describe("wave2 Orders S, N, W, X, Y domain qualifications", () => {
     expect(corelibsFail.passed).toBe(false);
     expect(corelibsFail.denial_reasons).toContain("XCTEST_CORELIBS_NOT_IOS_UI_PROOF");
     expect(corelibsFail.denial_reasons).toContain("PERSONAL_DEVICE_CONSENT_REQUIRED");
+    expect(corelibsFail.denial_reasons).toContain("IOS_TARGET_REQUIRES_DARWIN:linux");
   });
 
   it("Order Y binds owned runtime lifecycle to durable persistence and orphan-free shutdown", () => {

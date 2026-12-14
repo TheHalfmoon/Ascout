@@ -49,12 +49,17 @@ export interface SentrdelReplayVerdictV2 {
   readonly completeness: "complete_within_scope" | "incomplete";
 }
 
+const VALID_SENTRDEL_BUCKETS = new Set<string>(["supported", "partial", "denied", "unavailable", "unknown"]);
+
 /**
  * Replays pinned Sentrdel static security observation envelopes strictly offline under A06,
  * conserving partial/denied/unavailable/unknown coverage and rejecting donor authority escalation.
  */
 export function replaySentrdelBundleV2(bundle: SentrdelReplayBundleV2): SentrdelReplayVerdictV2 {
   const rejectionReasons: string[] = [];
+  if (bundle.schema_version !== 2) {
+    rejectionReasons.push(`UNSUPPORTED_SENTRDEL_SCHEMA:${bundle.schema_version}`);
+  }
   const pinVerified =
     bundle.producer_revision === SENTRDEL_PINNED_REVISION &&
     bundle.producer_tree === SENTRDEL_PINNED_TREE &&
@@ -65,6 +70,9 @@ export function replaySentrdelBundleV2(bundle: SentrdelReplayBundleV2): Sentrdel
   }
 
   for (const obs of bundle.observations) {
+    if (!VALID_SENTRDEL_BUCKETS.has(obs.bucket)) {
+      rejectionReasons.push(`UNKNOWN_COVERAGE_BUCKET:${obs.external_source_id}:${obs.bucket}`);
+    }
     if (obs.requests_policy_override) rejectionReasons.push(`DONOR_POLICY_OVERRIDE_FORBIDDEN:${obs.external_source_id}`);
     if (obs.requests_global_pass) rejectionReasons.push(`DONOR_GLOBAL_PASS_FORBIDDEN:${obs.external_source_id}`);
     if (obs.requests_hook_execution) rejectionReasons.push(`DONOR_HOOK_FORBIDDEN:${obs.external_source_id}`);
@@ -78,7 +86,7 @@ export function replaySentrdelBundleV2(bundle: SentrdelReplayBundleV2): Sentrdel
     unavailable: 0,
     unknown: 0,
   };
-  const opaqueIdMap: Record<string, string> = {};
+  const opaqueIdMap = Object.create(null) as Record<string, string>;
   const normalized: NormalizedSentrdelObservationV2[] = [];
 
   if (rejectionReasons.length === 0) {
