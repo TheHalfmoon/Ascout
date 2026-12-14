@@ -77,6 +77,7 @@ interface MinimalTsResolutionHost {
       fileExists: (fileName: string) => boolean;
       readFile: (fileName: string) => string | undefined;
       directoryExists?: (directoryName: string) => boolean;
+      getCurrentDirectory?: () => string;
     },
   ): {
     readonly resolvedModule?: {
@@ -154,16 +155,18 @@ export function resolveTypeScriptImportsWithCompilerV2(
   options: {
     readonly sourceSnapshot?: string;
     readonly tsconfigPath?: string;
+    readonly maxReadBytes?: number;
     readonly loadModule?: (id: string) => unknown;
   } = {},
 ): CompilerResolutionReportV2 {
+  const maxReadBytes = options.maxReadBytes ?? MAX_TS_READ_BYTES;
   const rootAbs = realpathSync.native(resolve(repoRoot));
   const sourceSnapshot = options.sourceSnapshot ?? "working-tree";
   const tsMod = loadOptionalTsCompiler(options.loadModule ?? defaultRequire);
   const rawTsconfigInput = (options.tsconfigPath ?? "tsconfig.json").replace(/\\/gu, "/");
   const safeTsconfigRel = normalizeContainedRelPath(rootAbs, resolve(rootAbs, rawTsconfigInput));
   const safeTsconfigAbs = safeTsconfigRel !== null ? walkPhysicalSegmentsV2(rootAbs, safeTsconfigRel, false) : null;
-  const tsconfigRead = safeTsconfigAbs !== null ? readBoundedRegularFileV1(safeTsconfigAbs, MAX_TS_READ_BYTES) : null;
+  const tsconfigRead = safeTsconfigAbs !== null ? readBoundedRegularFileV1(safeTsconfigAbs, maxReadBytes) : null;
   const rawTsconfig = tsconfigRead !== null && tsconfigRead.kind === "ok" ? tsconfigRead.bytes.toString("utf8") : "{}";
   const tsconfigAbs = safeTsconfigAbs ?? join(rootAbs, "tsconfig.json");
   const configDigest = createHash("sha256").update(rawTsconfig, "utf8").digest("hex");
@@ -227,7 +230,7 @@ export function resolveTypeScriptImportsWithCompilerV2(
       const rel = normalizeContainedRelPath(rootAbs, resolve(fileName));
       const full = rel !== null ? walkPhysicalSegmentsV2(rootAbs, rel, false) : null;
       if (full === null) return undefined;
-      const res = readBoundedRegularFileV1(full, MAX_TS_READ_BYTES);
+      const res = readBoundedRegularFileV1(full, maxReadBytes);
       return res.kind === "ok" ? res.bytes.toString("utf8") : undefined;
     },
     directoryExists: (dirName: string): boolean => {
@@ -236,6 +239,7 @@ export function resolveTypeScriptImportsWithCompilerV2(
       const rel = normalizeContainedRelPath(rootAbs, resolved);
       return rel !== null && walkPhysicalSegmentsV2(rootAbs, rel, true) !== null;
     },
+    getCurrentDirectory: (): string => rootAbs,
   };
 
   const edges: ProvenanceGraphEdgeV2[] = [];
@@ -384,6 +388,8 @@ export function ingestSyagProjectionV1(
       const cleanFrom = e.from_file.replace(/\\/gu, "/");
       const cleanTo = e.to_file.replace(/\\/gu, "/");
       if (
+        cleanFrom.trim().length === 0 ||
+        cleanTo.trim().length === 0 ||
         cleanFrom.startsWith("/") ||
         cleanTo.startsWith("/") ||
         /^[A-Za-z]:/u.test(cleanFrom) ||

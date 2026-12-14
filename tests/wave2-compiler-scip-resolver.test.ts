@@ -206,11 +206,14 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
             }) => {
               expect(host.fileExists(join(repo, ".git"))).toBe(false);
               expect(host.fileExists(join(repo, ".git", "secret.ts"))).toBe(false);
+              expect(host.fileExists(join(repo, "lib"))).toBe(false);
+              expect(host.readFile(join(repo, "..", "outside.ts"))).toBeUndefined();
               expect(host.readFile(join(repo, ".git", "secret.ts"))).toBeUndefined();
               expect(host.readFile(join(repo, "does-not-exist.ts"))).toBeUndefined();
               expect(host.readFile(join(repo, "lib", "x.ts"))).toContain("42");
               expect(host.directoryExists!(repo)).toBe(true);
               expect(host.directoryExists!(join(repo, ".git"))).toBe(false);
+              expect(host.directoryExists!(join(repo, "lib", "x.ts"))).toBe(false);
               expect(host.directoryExists!(join(repo, "lib"))).toBe(true);
               return {};
             },
@@ -218,6 +221,27 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
         },
       );
       expect(boundaryCheck.edges[0]?.status).toBe("unresolved");
+
+      const cappedHost = resolveTypeScriptImportsWithCompilerV2(
+        repo,
+        [{ from_file: "src/entry.ts", specifier: "probe-cap" }],
+        {
+          tsconfigPath: "../outside.json",
+          maxReadBytes: 2,
+          loadModule: () => ({
+            version: "6.0.3",
+            ModuleResolutionKind: { Bundler: 100, NodeNext: 99, Node16: 3 },
+            sys: {},
+            parseConfigFileTextToJson: () => ({ config: { compilerOptions: {} } }),
+            convertCompilerOptionsFromJson: () => ({ options: {}, errors: [] }),
+            resolveModuleName: (_m: string, _c: string, _o: unknown, host: { readFile: (p: string) => string | undefined }) => {
+              expect(host.readFile(join(repo, "lib", "x.ts"))).toBeUndefined();
+              return {};
+            },
+          }),
+        },
+      );
+      expect(cappedHost.edges[0]?.status).toBe("unresolved");
 
       const compilerMap = new Map<string, string>([["src/entry.ts\0@app/x", aliasEdge.runtime_target!]]);
       const withCompiler = buildRepoIntelligenceGraphV1([entryRec, xRec], { compilerTargets: compilerMap });

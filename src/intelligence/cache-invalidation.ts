@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { join, posix } from "node:path";
 
 import { canonicalRepositoryRoot } from "../discovery.js";
+import { readBoundedRegularFileV1 } from "../evidence/cas-store.js";
 import { buildOrUpdateRepoIndexV1 } from "./index-store.js";
 import type { FileIndexRecordV1 } from "./types.js";
 
@@ -77,6 +78,7 @@ const DEFAULT_WITNESS_FILES = [
 export function collectConfigWitnessDigestsV2(
   repoRoot: string,
   extraWitnessFiles: readonly string[] = [],
+  maxWitnessBytes = 4 * 1024 * 1024,
 ): Readonly<Record<string, string>> {
   const root = canonicalRepositoryRoot(repoRoot);
   const candidates = Array.from(new Set([...DEFAULT_WITNESS_FILES, ...extraWitnessFiles])).sort();
@@ -97,11 +99,11 @@ export function collectConfigWitnessDigestsV2(
     let absent = false;
     for (let i = 0; i < parts.length; i += 1) {
       cur = join(cur, parts[i]!);
-      if (!existsSync(cur)) {
+      const st = lstatSync(cur, { throwIfNoEntry: false });
+      if (st === undefined) {
         absent = true;
         break;
       }
-      const st = lstatSync(cur);
       if (st.isSymbolicLink() || (i < parts.length - 1 && !st.isDirectory()) || (i === parts.length - 1 && !st.isFile())) {
         blockedNonRegular = true;
         break;
@@ -115,7 +117,10 @@ export function collectConfigWitnessDigestsV2(
       out[cleanRel] = "ABSENT";
       continue;
     }
-    out[cleanRel] = createHash("sha256").update(readFileSync(cur)).digest("hex");
+    const read = readBoundedRegularFileV1(cur, maxWitnessBytes);
+    out[cleanRel] = read.kind === "ok"
+      ? createHash("sha256").update(read.bytes).digest("hex")
+      : "NON_REGULAR";
   }
   return out;
 }

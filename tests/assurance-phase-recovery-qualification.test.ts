@@ -38,7 +38,7 @@ const EXPECTED_USAGE = [
   "  ascout init [--agent <target|all>] [--hooks] [--ci]",
   "  ascout doctor [--format json|terminal]",
   "  ascout check [--allow-changed-command-surface] [--clean-env | --sandbox] [--pass-env NAME]... [--format json|agent]",
-  "  ascout review [--staged | --commit <ref> | --base <ref> [--head <ref>] | --local-model | --remote-model [--dry-run] | --export-task <path> | --ingest <findings.json>] [--format json|terminal]",
+  "  ascout review [--staged | --commit <ref> | --base <ref> [--head <ref>] | --local-model | --remote-model [--dry-run] | --export-task <path> | --ingest <findings.json>] [--coordinated-v3] [--format json|terminal]",
   "  ascout test [--plan] [--profile quick|standard|deep|release] [--clean-env | --sandbox] [--pass-env NAME]... [--format json|terminal]",
   "  ascout pr-evidence [--skip-tests] [--pr-head <sha>] [--clean-env [--pass-env NAME]...]",
   "  ascout pr-publish <bundle>",

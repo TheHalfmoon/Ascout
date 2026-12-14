@@ -58,6 +58,7 @@ export function qualifyBrowserJourneyV2(
   if (
     !input.offline_recovery_verified ||
     !Number.isFinite(input.recovery_ms) ||
+    !Number.isFinite(input.max_recovery_ms) ||
     input.recovery_ms < 0 ||
     input.recovery_ms > input.max_recovery_ms
   ) {
@@ -70,10 +71,16 @@ export function qualifyBrowserJourneyV2(
     reasons.push("DUAL_VIEWPORT_COVERAGE_MISSING");
   }
   for (const vp of input.viewports) {
-    if (!vp.navigation_ok || vp.console_error_count > 0 || vp.failed_network_requests > 0) {
+    if (
+      !vp.navigation_ok ||
+      !Number.isInteger(vp.console_error_count) ||
+      vp.console_error_count !== 0 ||
+      !Number.isInteger(vp.failed_network_requests) ||
+      vp.failed_network_requests !== 0
+    ) {
       reasons.push(`VIEWPORT_RUNTIME_ERROR:${vp.viewport}`);
     }
-    if (!Number.isInteger(vp.accessibility_violations) || vp.accessibility_violations > 0) {
+    if (!Number.isInteger(vp.accessibility_violations) || vp.accessibility_violations !== 0) {
       reasons.push(`ACCESSIBILITY_VIOLATIONS:${vp.viewport}:${vp.accessibility_violations}`);
     }
     if (!Number.isFinite(vp.visual_diff_ratio) || vp.visual_diff_ratio < 0 || vp.visual_diff_ratio > maxVisualDiff) {

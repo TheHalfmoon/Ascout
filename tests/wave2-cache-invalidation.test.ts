@@ -11,6 +11,7 @@ import {
   computePartitionedCacheKeyV2,
   getHardwareBudgetEnvelopeV2,
   planIncrementalInvalidationV2,
+  canonicalSortedFactsDigestV2,
 } from "../src/intelligence/cache-invalidation.js";
 
 function initTempGitRepo(): string {
@@ -20,7 +21,30 @@ function initTempGitRepo(): string {
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p-fixture", version: "1.0.0" }), "utf8");
   writeFileSync(join(dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3 }), "utf8");
   writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { paths: { "@app/*": ["src/*"] } } }), "utf8");
-  writeFileSync(join(dir, "src", "a.ts"), "export const a = 1, a2 = 2;\n", "utf8");
+  writeFileSync(
+    join(dir, "src", "a.ts"),
+    [
+      "class Base {}",
+      "export class Alpha extends Base {}",
+      "export class Beta extends Base {}",
+      "export const a = 1, a2 = 2;",
+      "export function helper(app: { get: (p: string, fn: () => void) => void; post: (p: string, fn: () => void) => void }) {",
+      "  app.get('/z', () => {});",
+      "  app.post('/a', () => {});",
+      "  const envA = process.env.ASCOUT_Z;",
+      "  const envB = process.env.ASCOUT_A;",
+      "  return `${foo()}-${bar()}-${envA}-${envB}`;",
+      "}",
+      "function foo() { return 1; }",
+      "function bar() { return 2; }",
+    ].join("\n") + "\n",
+    "utf8",
+  );
+  writeFileSync(
+    join(dir, "src", "schema.sql"),
+    "CREATE TABLE z_items (id INT);\nCREATE TABLE a_items (id INT);\n",
+    "utf8",
+  );
   writeFileSync(
     join(dir, "src", "b.ts"),
     "import { a } from './a.js'; import { a2 } from './a.js';\nexport const b = a + a2;\n",
@@ -77,6 +101,7 @@ describe("wave2 Order P incremental cache invalidation and partitioning", () => 
       expect(witnesses["tsconfig.json"]).toHaveLength(64);
       expect(witnesses["pnpm-lock.yaml"]).toBe("ABSENT");
       expect(witnesses["sub-link"]).toBe("NON_REGULAR");
+      expect(collectConfigWitnessDigestsV2(repo, [], 5)["tsconfig.json"]).toBe("NON_REGULAR");
 
       const baseSnap = {
         partition_key: k1,
@@ -144,5 +169,86 @@ describe("wave2 Order P incremental cache invalidation and partitioning", () => 
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
+  });
+
+  it("canonicalizes same-line ties across type_relations, env_refs, routes, and schemas deterministically", () => {
+    const d1 = canonicalSortedFactsDigestV2([
+      {
+        path: "src/z.ts",
+        language: "typescript",
+        sha256: "aaa",
+        byte_size: 10,
+        is_test: false,
+        exports: ["b", "a"],
+        imports: [
+          { line: 2, specifier: "./b", names: ["b"] },
+          { line: 2, specifier: "./a", names: ["a"] },
+        ],
+        symbols: [
+          { line: 3, name: "Z", kind: "class", exported: true },
+          { line: 3, name: "A", kind: "class", exported: true },
+        ],
+        calls: [
+          { line: 4, caller: "f", callee: "zb" },
+          { line: 4, caller: "f", callee: "za" },
+        ],
+        type_relations: [
+          { line: 5, source: "X", target: "IB", relation: "implements" },
+          { line: 5, source: "X", target: "IA", relation: "implements" },
+        ],
+        env_refs: [
+          { line: 6, name: "ENV_Z", kind: "read" },
+          { line: 6, name: "ENV_A", kind: "read" },
+        ],
+        routes: [
+          { line: 7, method: "GET", path: "/z" },
+          { line: 7, method: "POST", path: "/a" },
+        ],
+        schemas: [
+          { line: 8, name: "SchemaZ", kind: "zod" },
+          { line: 8, name: "SchemaA", kind: "zod" },
+        ],
+      },
+    ]);
+    const d2 = canonicalSortedFactsDigestV2([
+      {
+        path: "src/z.ts",
+        language: "typescript",
+        sha256: "aaa",
+        byte_size: 10,
+        is_test: false,
+        exports: ["a", "b"],
+        imports: [
+          { line: 2, specifier: "./a", names: ["a"] },
+          { line: 2, specifier: "./b", names: ["b"] },
+        ],
+        symbols: [
+          { line: 3, name: "A", kind: "class", exported: true },
+          { line: 3, name: "Z", kind: "class", exported: true },
+        ],
+        calls: [
+          { line: 4, caller: "f", callee: "za" },
+          { line: 4, caller: "f", callee: "zb" },
+        ],
+        type_relations: [
+          { line: 5, source: "X", target: "IA", relation: "implements" },
+          { line: 5, source: "X", target: "IB", relation: "implements" },
+        ],
+        env_refs: [
+          { line: 6, name: "ENV_A", kind: "read" },
+          { line: 6, name: "ENV_Z", kind: "read" },
+        ],
+        routes: [
+          { line: 7, method: "POST", path: "/a" },
+          { line: 7, method: "GET", path: "/z" },
+        ],
+        schemas: [
+          { line: 8, name: "SchemaA", kind: "zod" },
+          { line: 8, name: "SchemaZ", kind: "zod" },
+        ],
+      },
+    ]);
+    expect(d1.sha256).toBe(d2.sha256);
+    expect(d1.canonical_json).toBe(d2.canonical_json);
   });
 });
