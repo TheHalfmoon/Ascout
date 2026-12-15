@@ -39,12 +39,26 @@ In addition to preparing the isolated dependency bump on `sec/remediate-cross-sp
 
 ## 3. Isolated Verification Evidence (`sec/remediate-cross-spawn-7.1.2`)
 
-- **Diff surface from base `feb9418791446b1fe05f1d079ef0eb2e99840541` to `fc7c78f0bb5e0ffd1ad41ed4b57d9cf176af09ad`:** strictly 3 files (`package.json`, `package-lock.json`, `tests/containment-windows-task-sandbox.test.ts`, +6/-6 lines).
-- Rebased on unified Wave 1–5 HEAD (`NEW_SEC_HEAD`) and re-verified with `npm audit --omit=dev --json` (targeting 0 vulnerabilities across 7 production / 418 lockfile packages), `npm run typecheck`, `npm run build`, and subprocess/sandbox/packaging qualification suites in an isolated worktree without mutating `feat/astra-v2-implementation`.
+- **Diff surface from patch `fc7c78f0bb5e0ffd1ad41ed4b57d9cf176af09ad`:** strictly 3 files (`package.json`, `package-lock.json`, `tests/containment-windows-task-sandbox.test.ts`, +6/-6 lines).
+- Rebased cleanly atop unified Wave 1–5 (`39505156299f135f80f3b9f13beaac6564015109` -> `e9981b752cf7df78a5b55f1e1c07ed1f239a2cdb`) and Wave 9 implementation (`f1981dcbaaecc561973199b778f6490248f8183b` -> `5e16682fc8971afcfdc5296417e80d4fb6f183f0`, re-rebased onto the updated amendment HEAD in `sec/remediate-cross-spawn-7.1.2`).
+- Verified with `npm audit --omit=dev --json` (`0` vulnerabilities across `7` production / `418` lockfile packages), `npm run typecheck`, `npm run build`, and the 4 subprocess/security suites (`tests/git-identity.test.ts`, `tests/process-control.test.ts`, `tests/process-windows-arg-hardening.test.ts`, `tests/containment-windows-task-sandbox.test.ts`) in an isolated worktree without mutating `feat/astra-v2-implementation`.
 
 ---
 
-## 4. Governance Controls Preserved
+## 4. Development Dependency Risk Inventory (Non-Shipping)
+
+While `npm audit --omit=dev` reports **0 production vulnerabilities** once `cross-spawn@7.1.2` is applied, full `npm audit --json` across all `418` lockfile entries (`412` dev, `7` prod) surfaces **18 dev-only advisories** (`16 moderate`, `2 high`), all isolated to the optional `jest@30.x` test-adapter dependency tree (`devDependencies` only — excluded from `npm pack` / `@thehalfmoon/ascout` tarball):
+
+| Package Cluster | Severity | Direct / Transitive | Note |
+|---|---|---|---|
+| `glob` (`<=14.0.5`), `minimatch` (`7.4.0 - 11.0.7`) | High (2) | Transitive under `jest` / `babel-plugin-istanbul` / `test-exclude` | Dev-test dependency only; absent from production tarball |
+| `@jest/*`, `jest` (`30.0.0-alpha.1 - 30.4.2`), `babel-jest`, `babel-plugin-istanbul`, `test-exclude` | Moderate (16) | Direct (`jest`) & transitive | Dev-test adapter qualification only; does not ship to end users |
+
+An empty `npm audit --omit=dev` report establishes absence of known published npm advisories in production dependencies only, not total product security.
+
+---
+
+## 5. Governance Controls Preserved
 
 - **R1 / Release Gates:** Human R1 sign-off and `docs/ascout/master-plan/release-gates.json` (`NO-GO`) remain unchanged; independent AI audits are never represented as human R1 sign-off.
 - **No Unapproved Promotion:** `sec/remediate-cross-spawn-7.1.2` MUST NOT be merged into `feat/astra-v2-implementation` or released until the founder explicitly approves lifting the dependency-lock freeze for `cross-spawn@7.1.2`.
