@@ -211,6 +211,7 @@ describe("wave2 Order R compiler resolver, SCIP wire reader, and Syag projection
               expect(host.readFile(join(repo, ".git", "secret.ts"))).toBeUndefined();
               expect(host.readFile(join(repo, "does-not-exist.ts"))).toBeUndefined();
               expect(host.readFile(join(repo, "lib", "x.ts"))).toContain("42");
+              expect(host.readFile(join(repo, "lib-link", "x.ts"))).toBeUndefined();
               expect(host.directoryExists!(repo)).toBe(true);
               expect(host.directoryExists!(join(repo, ".git"))).toBe(false);
               expect(host.directoryExists!(join(repo, "lib", "x.ts"))).toBe(false);

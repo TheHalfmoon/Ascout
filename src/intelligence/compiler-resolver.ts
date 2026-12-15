@@ -160,7 +160,17 @@ export function resolveTypeScriptImportsWithCompilerV2(
   } = {},
 ): CompilerResolutionReportV2 {
   const maxReadBytes = options.maxReadBytes ?? MAX_TS_READ_BYTES;
-  const rootAbs = realpathSync.native(resolve(repoRoot));
+  const rawRootAbs = resolve(repoRoot);
+  const rootAbs = realpathSync.native(rawRootAbs);
+  const resolveSafeRel = (candidatePath: string): string | null => {
+    const resolved = resolve(candidatePath);
+    const direct = normalizeContainedRelPath(rootAbs, resolved);
+    if (direct !== null) return direct;
+    if (rawRootAbs !== rootAbs) {
+      return normalizeContainedRelPath(rawRootAbs, resolved);
+    }
+    return null;
+  };
   const sourceSnapshot = options.sourceSnapshot ?? "working-tree";
   const tsMod = loadOptionalTsCompiler(options.loadModule ?? defaultRequire);
   const rawTsconfigInput = (options.tsconfigPath ?? "tsconfig.json").replace(/\\/gu, "/");
@@ -223,11 +233,11 @@ export function resolveTypeScriptImportsWithCompilerV2(
 
   const safeHost = {
     fileExists: (fileName: string): boolean => {
-      const rel = normalizeContainedRelPath(rootAbs, resolve(fileName));
+      const rel = resolveSafeRel(fileName);
       return rel !== null && walkPhysicalSegmentsV2(rootAbs, rel, false) !== null;
     },
     readFile: (fileName: string): string | undefined => {
-      const rel = normalizeContainedRelPath(rootAbs, resolve(fileName));
+      const rel = resolveSafeRel(fileName);
       const full = rel !== null ? walkPhysicalSegmentsV2(rootAbs, rel, false) : null;
       if (full === null) return undefined;
       const res = readBoundedRegularFileV1(full, maxReadBytes);
@@ -235,8 +245,8 @@ export function resolveTypeScriptImportsWithCompilerV2(
     },
     directoryExists: (dirName: string): boolean => {
       const resolved = resolve(dirName);
-      if (resolved === rootAbs) return true;
-      const rel = normalizeContainedRelPath(rootAbs, resolved);
+      if (resolved === rootAbs || resolved === rawRootAbs) return true;
+      const rel = resolveSafeRel(dirName);
       return rel !== null && walkPhysicalSegmentsV2(rootAbs, rel, true) !== null;
     },
     getCurrentDirectory: (): string => rootAbs,
