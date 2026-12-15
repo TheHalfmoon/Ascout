@@ -553,7 +553,7 @@ function readGitHeadStateInternal(
 ): GitHeadState {
   // Native Git can answer HEAD commit, shallow, and symbolic-ref questions in one process. Only an
   // exact successful shape is accepted; the existing path classifies failures and unborn HEADs.
-  if (includeDetached) {
+  if (includeDetached && runGit === defaultGitCommandRunner) {
     const batchedFull = runGit(repositoryRoot, [
       "rev-parse",
       "--is-inside-work-tree",
@@ -596,7 +596,7 @@ function readGitHeadStateInternal(
       ) {
         return {
           head_sha: headSha,
-          detached: false,
+          detached: resolveDetachedHead(includeDetached, repositoryRoot, runGit),
           shallow: shallow === "true",
         };
       }
