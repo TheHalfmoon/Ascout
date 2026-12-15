@@ -40,7 +40,7 @@ In addition to preparing the isolated dependency bump on `sec/remediate-cross-sp
 ## 3. Isolated Verification Evidence (`sec/remediate-cross-spawn-7.1.2`)
 
 - **Diff surface from patch `fc7c78f0bb5e0ffd1ad41ed4b57d9cf176af09ad`:** strictly 3 files (`package.json`, `package-lock.json`, `tests/containment-windows-task-sandbox.test.ts`, +6/-6 lines).
-- Rebased cleanly atop unified Wave 1–5 (`39505156299f135f80f3b9f13beaac6564015109` -> `e9981b752cf7df78a5b55f1e1c07ed1f239a2cdb`) and Wave 9 implementation (`f1981dcbaaecc561973199b778f6490248f8183b` -> `5e16682fc8971afcfdc5296417e80d4fb6f183f0`, re-rebased onto the updated amendment HEAD in `sec/remediate-cross-spawn-7.1.2`).
+- Rebased cleanly atop unified Wave 1–5 (`39505156299f135f80f3b9f13beaac6564015109` -> `e9981b752cf7df78a5b55f1e1c07ed1f239a2cdb`), Wave 9 (`f1981dcbaaecc561973199b778f6490248f8183b` -> `5e16682fc8971afcfdc5296417e80d4fb6f183f0`, `d5557f04bd455778360f5f2ace1a58a212f5c62a` -> `e4afc7826217277d565ec723469e5b35a7b003ef`), and CI remediation (`cb95beb9ff9e7f9a19352383821d77ecfbf8c20c` -> `35bbc49e41ff6e6860010a24dad12cb86feaaf2d`, re-rebased onto the updated amendment HEAD in `sec/remediate-cross-spawn-7.1.2`).
 - Verified with `npm audit --omit=dev --json` (`0` vulnerabilities across `7` production / `418` lockfile packages), `npm run typecheck`, `npm run build`, and the 4 subprocess/security suites (`tests/git-identity.test.ts`, `tests/process-control.test.ts`, `tests/process-windows-arg-hardening.test.ts`, `tests/containment-windows-task-sandbox.test.ts`) in an isolated worktree without mutating `feat/astra-v2-implementation`.
 
 ---
