@@ -14,7 +14,9 @@ import {
   REVIEW_INSTRUCTIONS,
   configPathForHomeV1,
   configPermissionProblemV1,
+  isTransientHttpStatusV1,
   parseReviewFindingsV1,
+  sleepWithAbortV1,
   unwrapJsonFenceV1,
   type LocalReviewConfigLocationV1,
 } from "./local-review-provider.js";
@@ -542,6 +544,12 @@ export interface RemoteReviewInputV1 {
   readonly scan: (sections: readonly { path: string; text: string }[]) => Promise<PayloadScanV1>;
   readonly resolve: RemoteResolverV1;
   readonly transport: RemoteTransportV1;
+  /** Bounded retries on HTTP 429/503/504 responses against the exact confirmed host (defaults to 2). */
+  readonly maxRetries?: number;
+  /** Backoff base delay in milliseconds between transient retries (defaults to 250). */
+  readonly backoffBaseMs?: number;
+  /** Tests only: deterministic sleep hook for transient backoff verification. */
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 /** Splits a payload into its per-file sections, so a scan hit can name the file. */
@@ -624,7 +632,11 @@ export async function runRemoteReviewV1(input: RemoteReviewInputV1): Promise<Rem
       { role: "user", content: `Change to review (numbered excerpts of the changed files):\n<diff>\n${payload.text}\n</diff>` },
     ],
   });
-  const reply = await input.transport({
+  const transportSignal = input.signal ?? new AbortController().signal;
+  const maxRetries = Math.max(0, Math.min(3, Math.trunc(input.maxRetries ?? 2)));
+  const backoffBaseMs = input.backoffBaseMs ?? 250;
+  const sleepFn = input.sleep ?? sleepWithAbortV1;
+  const transportRequest = {
     address: pinned.address,
     family: pinned.family === 6 ? 6 : 4,
     endpoint: settings.endpoint,
@@ -632,8 +644,17 @@ export async function runRemoteReviewV1(input: RemoteReviewInputV1): Promise<Rem
     body,
     timeoutMs: REMOTE_LIMITS.timeout_ms,
     maxBytes: REMOTE_LIMITS.max_response_bytes,
-    signal: input.signal ?? new AbortController().signal,
-  });
+    signal: transportSignal,
+  } as const;
+  let reply = await input.transport(transportRequest);
+  for (let attempt = 0; attempt < maxRetries && isTransientHttpStatusV1(reply.status); attempt += 1) {
+    try {
+      await sleepFn(backoffBaseMs * 2 ** attempt, transportSignal);
+    } catch {
+      return { kind: "not_run", reason: "remote review was cancelled while backing off after a transient provider response", disclosure };
+    }
+    reply = await input.transport(transportRequest);
+  }
   if (reply.status >= 300 && reply.status < 400) return { kind: "not_run", reason: "the remote provider answered with a redirect, which is never followed", disclosure };
   if (reply.status !== 200 || reply.text === null) {
     return { kind: "not_run", reason: `the remote provider did not return a review (HTTP ${reply.status === 0 ? "no response" : reply.status})`, disclosure };

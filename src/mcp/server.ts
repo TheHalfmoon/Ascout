@@ -241,7 +241,18 @@ export function serveMcpV1(options: McpServerOptionsV1): Promise<number> {
       fail(id, -32600, "invalid request");
       return;
     }
-    if (id === undefined) return; // Notifications, such as notifications/initialized, need no reply.
+    if (id === undefined) {
+      if (
+        method === "notifications/cancelled" &&
+        inFlight !== null &&
+        typeof params === "object" &&
+        params !== null &&
+        (params as { requestId?: unknown }).requestId === inFlight.id
+      ) {
+        inFlight.controller.abort(new Error("cancelled by client"));
+      }
+      return; // Notifications need no reply.
+    }
     if (!isValidId(id)) {
       fail(null, -32600, "invalid request id");
       return;

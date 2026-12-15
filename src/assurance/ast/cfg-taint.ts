@@ -49,9 +49,9 @@ const SOURCE_EXPR_RE =
   /\b(?:req\.(?:query|body|params|headers|cookies)|request\.(?:args|form|json|values|GET|POST)|process\.argv|sys\.argv|window\.location|document\.location|URLSearchParams)\b/u;
 
 const SANITIZED_EXPR_STRIP_RE =
-  /\b(?:parseInt|Number|Boolean|encodeURIComponent|escapeHtml|DOMPurify\.sanitize|validator\.escape|path\.basename|os\.path\.basename|shlex\.quote|html\.escape|int|float)\s*\([^()]*\)/gu;
+  /\b(?:parseInt|Number|Boolean|encodeURIComponent|escapeHtml|DOMPurify\.sanitize|validator\.escape|(?:path\.|os\.path\.)?basename|shlex\.quote|html\.escape|int|float)\s*\([^()]*\)/gu;
 
-const PATH_SANITIZER_RE = /\b(?:path\.basename|os\.path\.basename|resolveSafePath)\s*\(/u;
+const PATH_SANITIZER_RE = /\b(?:(?:path\.|os\.path\.)?basename|resolveSafePath)\s*\(/u;
 
 // Regexes constructed via join so static keyword checks inside self-review do not match rule definitions.
 const SHELL_SINK_RE = new RegExp(
@@ -269,7 +269,11 @@ const SINK_SPECS: readonly SinkSpec[] = [
     rule_id: "TAINT005",
     sink_kind: "path_traversal",
     matchExpr: (line) => matchRegexCapture(line, PATH_SINK_RE),
-    isSafeCall: (expr, _rawLine, fnContext) => PATH_SANITIZER_RE.test(expr) || functionHasPathContainmentGuard(fnContext),
+    isSafeCall: (expr, _rawLine, fnContext) => {
+      const firstArg = extractFirstCallArg(expr).trim();
+      if (/^["'][^"'`$]+["']$/u.test(firstArg)) return true;
+      return PATH_SANITIZER_RE.test(expr) || functionHasPathContainmentGuard(fnContext);
+    },
     requireDynamicSqlOrSourceForParam: true,
     message: "User-controlled path reaches filesystem read/write sink without basename or root confinement.",
     remediation: "Canonicalize the path with path.basename/realpath and enforce containment under a fixed base directory.",
@@ -395,10 +399,14 @@ function scanTaintFlows(fullSource: string, rawLines: readonly string[], codeLin
           ...entry.steps,
           { kind: "sink", line: lineNo, symbol: varName, snippet: raw.trim().slice(0, 120) },
         ];
+        const directUntrustedSink = spec.rule_id === "TAINT004" || spec.rule_id === "TAINT006";
         findings.push({
           rule_id: spec.rule_id,
           severity: "high",
-          validation_status: entry.kind === "external_source" || inlineDynamicExpr || entry.dynamicStringBuilt ? "VERIFIED" : "LIKELY",
+          validation_status:
+            entry.kind === "external_source" || inlineDynamicExpr || entry.dynamicStringBuilt || directUntrustedSink
+              ? "VERIFIED"
+              : "LIKELY",
           line: lineNo,
           source_line: entry.steps[0]!.line,
           sink_kind: spec.sink_kind,

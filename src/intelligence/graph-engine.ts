@@ -7,12 +7,14 @@ import type {
   ArchitecturalBoundaryRuleV1,
   BlastRadiusReportV1,
   BlastRadiusTierV1,
+  Bm25RankedFileV1,
   BoundaryViolationV1,
   CoChangePairV1,
   FileGitHistoryV1,
   FileIndexRecordV1,
   GitHistoryIntelV1,
   GraphEdgeV1,
+  ModuleClusterV1,
   ReviewContextSliceV1,
   SymbolNodeV1,
   UnmodifiedCoChangeWarningV1,
@@ -572,9 +574,140 @@ export function analyzeChangeImpactV1(
   };
 }
 
+function tokenizeIntelTextV1(text: string): string[] {
+  const splitCamel = text.replace(/([a-z0-9])([A-Z])/gu, "$1 $2");
+  return splitCamel
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/u)
+    .filter((tok) => tok.length >= 2);
+}
+
+/**
+ * Deterministic local Okapi BM25 lexical/symbol ranking across indexed repository files (zero
+ * external vector database required; inspired by Orcel retrieval scoring).
+ */
+export function scoreFileRelevanceBm25V1(
+  graph: RepoIntelligenceGraphV1,
+  queryTerms: readonly string[],
+  options: { readonly excludeFiles?: ReadonlySet<string>; readonly limit?: number } = {},
+): readonly Bm25RankedFileV1[] {
+  const limit = Math.max(1, options.limit ?? 10);
+  const terms = [...new Set(queryTerms.flatMap((t) => tokenizeIntelTextV1(t)))].sort();
+  if (terms.length === 0 || graph.recordByPath.size === 0) return [];
+
+  const docs: { readonly path: string; readonly tf: ReadonlyMap<string, number>; readonly len: number }[] = [];
+  const df = new Map<string, number>();
+  let totalLen = 0;
+
+  for (const [path, rec] of [...graph.recordByPath.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (options.excludeFiles?.has(path) === true) continue;
+    const bag = [
+      path,
+      ...rec.exports,
+      ...rec.symbols.map((s) => s.name),
+      ...rec.imports.flatMap((i) => [i.specifier, ...i.names]),
+      ...rec.routes.map((r) => `${r.method} ${r.path}`),
+      ...rec.schemas.map((s) => `${s.operation} ${s.name}`),
+    ];
+    const docTokens = bag.flatMap((part) => tokenizeIntelTextV1(part));
+    const tf = new Map<string, number>();
+    for (const tok of docTokens) tf.set(tok, (tf.get(tok) ?? 0) + 1);
+    for (const uniqueTok of tf.keys()) df.set(uniqueTok, (df.get(uniqueTok) ?? 0) + 1);
+    docs.push({ path, tf, len: Math.max(1, docTokens.length) });
+    totalLen += Math.max(1, docTokens.length);
+  }
+  if (docs.length === 0) return [];
+
+  const avgdl = totalLen / docs.length;
+  const k1 = 1.5;
+  const b = 0.75;
+  const nDocs = docs.length;
+  const scored: Bm25RankedFileV1[] = [];
+
+  for (const doc of docs) {
+    let score = 0;
+    const matched: string[] = [];
+    for (const term of terms) {
+      const f = doc.tf.get(term) ?? 0;
+      if (f === 0) continue;
+      matched.push(term);
+      const docFreq = df.get(term) ?? 0;
+      const idf = Math.log(1 + (nDocs - docFreq + 0.5) / (docFreq + 0.5));
+      const num = f * (k1 + 1);
+      const den = f + k1 * (1 - b + (b * doc.len) / avgdl);
+      score += idf * (num / den);
+    }
+    if (score > 0) {
+      scored.push({ path: doc.path, score: Number(score.toFixed(4)), matched_terms: matched });
+    }
+  }
+
+  scored.sort((a, bScore) =>
+    bScore.score !== a.score ? bScore.score - a.score : a.path < bScore.path ? -1 : a.path > bScore.path ? 1 : 0,
+  );
+  return scored.slice(0, limit);
+}
+
+/**
+ * Computes deterministic topological module clusters across graph dependency edges (connected
+ * components refined by directory prefix, inspired by Syag graph clustering).
+ */
+export function computeModuleClustersV1(graph: RepoIntelligenceGraphV1): readonly ModuleClusterV1[] {
+  const allFiles = [...graph.recordByPath.keys()].sort();
+  if (allFiles.length === 0) return [];
+
+  const adj = new Map<string, Set<string>>();
+  for (const f of allFiles) adj.set(f, new Set<string>());
+  for (const edge of graph.edges) {
+    if (!adj.has(edge.from_file) || !adj.has(edge.to_file) || edge.from_file === edge.to_file) continue;
+    adj.get(edge.from_file)!.add(edge.to_file);
+    adj.get(edge.to_file)!.add(edge.from_file);
+  }
+
+  const visited = new Set<string>();
+  const clusters: ModuleClusterV1[] = [];
+  for (const start of allFiles) {
+    if (visited.has(start)) continue;
+    const component: string[] = [];
+    const queue = [start];
+    visited.add(start);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      component.push(cur);
+      for (const nxt of [...(adj.get(cur) ?? [])].sort()) {
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          queue.push(nxt);
+        }
+      }
+    }
+    component.sort();
+    const memberSet = new Set(component);
+    let internalEdges = 0;
+    for (const edge of graph.edges) {
+      if (memberSet.has(edge.from_file) && memberSet.has(edge.to_file)) internalEdges += 1;
+    }
+    const dirCounts = new Map<string, number>();
+    for (const f of component) {
+      const prefix = f.includes("/") ? f.split("/").slice(0, 2).join("/") : ".";
+      dirCounts.set(prefix, (dirCounts.get(prefix) ?? 0) + 1);
+    }
+    const rootPrefix =
+      [...dirCounts.entries()].sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0] < b[0] ? -1 : 1))[0]?.[0] ?? ".";
+    clusters.push({
+      cluster_id: `cluster:${clusters.length + 1}`,
+      root_prefix: rootPrefix,
+      files: component,
+      internal_edges: internalEdges,
+    });
+  }
+  return clusters;
+}
+
 /**
  * Extracts a bounded, deterministic context slice for changed files containing symbol definitions,
- * callers/callees, environment/config bindings, API/schema touchpoints, and git hotspot metrics.
+ * callers/callees, environment/config bindings, API/schema touchpoints, BM25 context matches,
+ * module clusters, and git hotspot metrics.
  */
 export function retrieveReviewContextV1(
   graph: RepoIntelligenceGraphV1,
@@ -612,6 +745,15 @@ export function retrieveReviewContextV1(
     if (hist !== undefined) hotspots.push(hist);
   }
 
+  const changedSet = new Set(impact.changed_files);
+  const queryTerms = [
+    ...impact.changed_files,
+    ...defs.map((d) => d.name),
+    ...envBindings.map((e) => e.env_name),
+  ];
+  const bm25Related = scoreFileRelevanceBm25V1(graph, queryTerms, { excludeFiles: changedSet, limit: 8 });
+  const moduleClusters = computeModuleClustersV1(graph).filter((c) => c.files.some((f) => changedSet.has(f)));
+
   const mutableImpact: Record<string, unknown> = {
     ...impact,
   };
@@ -624,6 +766,8 @@ export function retrieveReviewContextV1(
     env_and_config_bindings: envBindings,
     api_and_schema_touchpoints: apiSchemas,
     git_hotspots: hotspots,
+    bm25_related_files: bm25Related,
+    module_clusters: moduleClusters,
     estimated_bytes: 0,
     truncated: false,
   };
@@ -642,6 +786,8 @@ export function retrieveReviewContextV1(
       }
     };
     shrinkArrays(mutableSlice, [
+      "bm25_related_files",
+      "module_clusters",
       "symbol_definitions",
       "callers",
       "callees",

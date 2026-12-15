@@ -194,6 +194,19 @@ export interface BlastRadiusReportV1 {
   readonly boundary_violations: readonly BoundaryViolationV1[];
 }
 
+export interface Bm25RankedFileV1 {
+  readonly path: string;
+  readonly score: number;
+  readonly matched_terms: readonly string[];
+}
+
+export interface ModuleClusterV1 {
+  readonly cluster_id: string;
+  readonly root_prefix: string;
+  readonly files: readonly string[];
+  readonly internal_edges: number;
+}
+
 export interface ReviewContextSliceV1 {
   readonly changed_files: readonly string[];
   readonly blast_radius: BlastRadiusReportV1;
@@ -203,6 +216,8 @@ export interface ReviewContextSliceV1 {
   readonly env_and_config_bindings: readonly { readonly file: string; readonly env_name: string; readonly line: number }[];
   readonly api_and_schema_touchpoints: readonly { readonly file: string; readonly kind: "route" | "schema"; readonly label: string; readonly line: number }[];
   readonly git_hotspots: readonly FileGitHistoryV1[];
+  readonly bm25_related_files?: readonly Bm25RankedFileV1[];
+  readonly module_clusters?: readonly ModuleClusterV1[];
   readonly estimated_bytes: number;
   readonly truncated: boolean;
 }

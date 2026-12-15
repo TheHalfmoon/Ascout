@@ -5,10 +5,13 @@ export type MultiLangRuleIdV1 =
   | "GO002"
   | "GO003"
   | "GO004"
+  | "GO005"
   | "JAVA001"
   | "JAVA002"
   | "JAVA003"
   | "JAVA004"
+  | "JAVA005"
+  | "JAVA006"
   | "SQL001"
   | "SQL002"
   | "SQL003"
@@ -152,6 +155,26 @@ function analyzeGo(filePath: string, codeLines: readonly string[], out: MultiLan
         remediation: "Invoke the target executable directly with exec.Command(bin, arg1, arg2) without a shell.",
       });
     }
+    const goCtxWindow = [codeLines[i - 1] ?? "", line, filePath].join(" ");
+    const goTlsInsecure = /\bInsecureSkipVerify\s*:\s*true\b/u.test(line);
+    const goWeakCrypto =
+      /\b(?:md5|sha1)\.(?:New|Sum)\s*\(/u.test(line) &&
+      /(?:password|secret|token|auth|hmac|sign|cred|key|session)/iu.test(goCtxWindow) &&
+      !/(?:checksum|etag|cache|uuid)/iu.test(goCtxWindow);
+    if (goTlsInsecure || goWeakCrypto) {
+      out.push({
+        rule_id: "GO005",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: goTlsInsecure
+          ? "Go TLS configuration sets InsecureSkipVerify: true, disabling server certificate verification."
+          : "Weak Go cryptographic hash (crypto/md5 or crypto/sha1) used in security-sensitive context.",
+        remediation: goTlsInsecure
+          ? "Remove InsecureSkipVerify: true and verify server certificates with a configured RootCAs pool."
+          : "Use crypto/sha256, crypto/hmac, or golang.org/x/crypto/bcrypt/argon2 instead of MD5/SHA-1.",
+      });
+    }
     if (/^\s*_\s*=\s*.*\.\s*(?:Close|Write|Exec|Remove|Chmod|Setenv)\s*\(/u.test(line)) {
       out.push({
         rule_id: "GO003",
@@ -207,14 +230,17 @@ function analyzeJava(filePath: string, codeLines: readonly string[], out: MultiL
         remediation: "Use PreparedStatement with '?' bind parameters.",
       });
     }
-    if (/Runtime\.getRuntime\s*\(\s*\)\s*\.exec\s*\(\s*(?!["'])/u.test(line)) {
+    const runtimeExec = /Runtime\.getRuntime\s*\(\s*\)\s*\.exec\s*\(\s*([^)]+)\)/u.exec(line);
+    const processBuilderShell =
+      /\bnew\s+ProcessBuilder\s*\([^)]*"(?:sh|bash|cmd(?:\.exe)?)"\s*,\s*"(?:-c|\/c)"\s*,\s*(?!")/iu.test(line);
+    if ((runtimeExec !== null && !/^"[^"]*"$/u.test(runtimeExec[1]!.trim())) || processBuilderShell) {
       out.push({
         rule_id: "JAVA002",
         severity: "high",
         validation_status: "VERIFIED",
         line: lineNo,
-        message: "Dynamic argument passed to Runtime.getRuntime().exec() risks command injection.",
-        remediation: "Use ProcessBuilder with a fixed command list and strictly validated arguments.",
+        message: "Dynamic argument passed to Java Runtime.getRuntime().exec() or shell ProcessBuilder risks command injection.",
+        remediation: "Use ProcessBuilder with a fixed executable and discrete validated argument strings without invoking a shell.",
       });
     }
     const nextTrim = codeLines[i + 1]?.trim() ?? "";
@@ -236,6 +262,38 @@ function analyzeJava(filePath: string, codeLines: readonly string[], out: MultiL
         line: lineNo,
         message: "Java string reference compared with '==' or '!=' instead of .equals().",
         remediation: "Use Objects.equals(a, b) or literal.equals(value).",
+      });
+    }
+    if (/\.(?:readObject|readUnshared)\s*\(/u.test(line) || /\bnew\s+XMLDecoder\s*\(/u.test(line)) {
+      out.push({
+        rule_id: "JAVA005",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: "Unsafe Java deserialization (ObjectInputStream.readObject/XMLDecoder) without ObjectInputFilter allows arbitrary gadget RCE.",
+        remediation: "Avoid Java native serialization for untrusted data; use JSON/Protobuf or enforce a strict ObjectInputFilter allowlist.",
+      });
+    }
+    const javaCtxWindow = [codeLines[i - 1] ?? "", line, filePath].join(" ");
+    const javaTlsBypass =
+      /\bALLOW_ALL_HOSTNAME_VERIFIER\b/u.test(line) ||
+      (/checkServerTrusted\s*\(/u.test(line) && /\{\s*\}/u.test(`${line} ${nextTrim}`));
+    const javaWeakHash =
+      /MessageDigest\.getInstance\s*\(\s*"(?:MD5|SHA-?1)"\s*\)/iu.test(line) &&
+      /(?:password|secret|token|auth|hmac|sign|cred|key)/iu.test(javaCtxWindow) &&
+      !/(?:checksum|etag|cache|uuid)/iu.test(javaCtxWindow);
+    if (javaTlsBypass || javaWeakHash) {
+      out.push({
+        rule_id: "JAVA006",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: javaTlsBypass
+          ? "Java TLS certificate or hostname verification bypassed."
+          : "Weak cryptographic MessageDigest algorithm (MD5/SHA-1) used in Java security-sensitive context.",
+        remediation: javaTlsBypass
+          ? "Validate server certificates and hostnames using the platform TrustManager and HttpsURLConnection defaults."
+          : "Use SHA-256 or PBKDF2WithHmacSHA256 for cryptographic operations.",
       });
     }
   }
@@ -269,7 +327,7 @@ function analyzeSql(source: string, out: MultiLangIssueV1[]): void {
       out.push({
         rule_id: "SQL002",
         severity: "medium",
-        validation_status: "LIKELY",
+        validation_status: "VERIFIED",
         line: stmtLine,
         message: "Destructive unguarded DROP TABLE or TRUNCATE TABLE in SQL script.",
         remediation: "Guard migrations cleanly (DROP TABLE IF EXISTS) and confirm destructive intent.",
