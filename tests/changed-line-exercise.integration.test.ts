@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { LcovLinePoint } from "../src/coverage/lcov.js";
@@ -161,5 +163,31 @@ describe("T055 changed executable exercise intersection", () => {
     expect(isTypeOnlyTypeScriptSource("src/a.ts", "export const x = 1;")).toBe(false);
     expect(isTypeOnlyTypeScriptSource("src/a.ts", "type Broken = {")).toBe(false);
     expect(isTypeOnlyTypeScriptSource("src/a.ts", "export { unclosed")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export type A = string\nconsole.log(1)")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export type A = string\n(async () => {})()")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export type A = string\nx = 1")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "declare('x');")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "declare.init();")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export declare('x');")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "import type from './x';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "import type, { a } from './x';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "import { type as Foo } from './x';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export { type as Foo } from './x';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "type Incomplete\nconst x = 1")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "interface Incomplete\nconst x = 1")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "import type * as Types from './x'\nexport type { Foo } from './x'\n")).toBe(true);
+
+    const realTypesText = readFileSync(resolve("src/intelligence/types.ts"), "utf8");
+    expect(isTypeOnlyTypeScriptSource("src/intelligence/types.ts", realTypesText)).toBe(true);
+
+    const srcDocsEx = buildChangedLineExercise(
+      [changed("src/docs/handler.ts", [[1, 1]]), changed("docs/probe.mjs", [[1, 1]])],
+      [],
+      "test",
+      undefined,
+      undefined,
+      () => "export const handle = () => 1;\n",
+    );
+    expect(srcDocsEx.records.map((r) => r.path)).toEqual(["src/docs/handler.ts"]);
   });
 });

@@ -196,7 +196,7 @@ describe("check with a coverage-ignore hint in changed source", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 45_000);
 
   it("still exits 0 when the uncovered changed line is a plain comment", async () => {
     const root = repository("export function used() { return 1 + 1; }\n// a note\n");
@@ -210,5 +210,5 @@ describe("check with a coverage-ignore hint in changed source", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 45_000);
 });

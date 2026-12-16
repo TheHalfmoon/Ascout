@@ -5,7 +5,7 @@ import type { ExerciseRecordV1, ExerciseV1 } from "./receipt/model.js";
 const JS_TS_SOURCE = /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/u;
 const TYPESCRIPT_SOURCE = /\.(?:ts|mts|cts|tsx)$/iu;
 const TYPESCRIPT_DECLARATION_SOURCE = /\.d\.(?:ts|mts|cts)$/u;
-const DOCS_SURFACE = /(?:^|\/)docs\//u;
+const DOCS_SURFACE = /^docs\//u;
 const DEFAULT_JS_TEST_SURFACE =
   /(?:^|\/)(?:__tests__\/.*\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)|[^/]+\.(?:test|spec)\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx))$/u;
 const VITEST_CONFIG_NAME = /^vitest\.config\.(?:js|mjs|cjs|ts|mts|cts)$/u;
@@ -38,7 +38,14 @@ function isRunnerConfig(path: string): boolean {
   return VITEST_CONFIG_NAME.test(name) || JEST_CONFIG_NAME.test(name);
 }
 
-function stripTsCommentsAndStrings(source: string): { code: string; hasRuntimeLiteralOrSyntax: boolean } | null {
+const AMBIENT_DECLARE_FOLLOWER_RE =
+  /^\s+(?:function|const|let|var|class|abstract\s+class|enum|const\s+enum|namespace|module|global|type|interface|async\s+function)\b/u;
+const TYPE_SPECIFIER_ITEM_RE =
+  /^type\s+(?!as\b)[A-Za-z_$][\w$]*(?:\s+as\s+[A-Za-z_$][\w$]*)?$/u;
+const PLAIN_SPECIFIER_ITEM_RE =
+  /^(?!as\b)(?:type\s+)?(?!as\b)[A-Za-z_$][\w$]*(?:\s+as\s+[A-Za-z_$][\w$]*)?$/u;
+
+function stripTsCommentsAndStrings(source: string): string | null {
   let out = "";
   let i = 0;
   let inSingle = false;
@@ -98,7 +105,7 @@ function stripTsCommentsAndStrings(source: string): { code: string; hasRuntimeLi
     i += 1;
   }
   if (inSingle || inDouble || inTemplate || inBlockComment) return null;
-  return { code: out, hasRuntimeLiteralOrSyntax: false };
+  return out;
 }
 
 function skipBalancedBlock(code: string, startIndex: number, openChar: string, closeChar: string): number {
@@ -131,11 +138,62 @@ function skipBalancedBlock(code: string, startIndex: number, openChar: string, c
   return -1;
 }
 
-function skipTypeStatementTail(code: string, startIndex: number): number {
+function skipQuotedSpecifierEnd(code: string, fromStartIdx: number): number {
+  let i = fromStartIdx;
+  while (i < code.length && /[ \t]/u.test(code[i]!)) i += 1;
+  if (!/^from\b/u.test(code.slice(i))) return -1;
+  i += "from".length;
+  while (i < code.length && /[ \t]/u.test(code[i]!)) i += 1;
+  const quote = code[i];
+  if (quote !== '"' && quote !== "'") return -1;
+  i += 1;
+  while (i < code.length) {
+    const ch = code[i]!;
+    if (ch === "\n" || ch === "\r") return -1;
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === quote) {
+      i += 1;
+      break;
+    }
+    i += 1;
+  }
+  while (i < code.length && /[ \t]/u.test(code[i]!)) i += 1;
+  if (code[i] === ";") return i + 1;
+  if (i >= code.length || code[i] === "\n" || code[i] === "\r") return i;
+  return -1;
+}
+
+function validateNamedSpecifierList(inner: string, requireTypeKeywordEach: boolean): boolean {
+  const trimmedInner = inner.trim();
+  if (trimmedInner === "") return !requireTypeKeywordEach;
+  const parts = trimmedInner.split(",");
+  for (let idx = 0; idx < parts.length; idx += 1) {
+    const item = parts[idx]!.trim();
+    if (item === "") {
+      if (idx === parts.length - 1) continue;
+      return false;
+    }
+    const matcher = requireTypeKeywordEach ? TYPE_SPECIFIER_ITEM_RE : PLAIN_SPECIFIER_ITEM_RE;
+    if (!matcher.test(item)) return false;
+  }
+  return true;
+}
+
+function skipTypeStatementTail(
+  code: string,
+  startIndex: number,
+  requirements: { readonly requireEquals?: boolean; readonly requireBrace?: boolean } = {},
+): number {
   let braceDepth = 0;
   let parenDepth = 0;
   let bracketDepth = 0;
   let angleDepth = 0;
+  let seenEquals = false;
+  let seenBrace = false;
+  let lineStart = startIndex;
   let i = startIndex;
   let quote: string | null = null;
   while (i < code.length) {
@@ -154,13 +212,20 @@ function skipTypeStatementTail(code: string, startIndex: number): number {
       i += 1;
       continue;
     }
-    if (ch === "{") braceDepth += 1;
-    else if (ch === "}") {
+    if (ch === "{") {
+      braceDepth += 1;
+      seenBrace = true;
+    } else if (ch === "}") {
       braceDepth -= 1;
       if (braceDepth < 0) return -1;
       if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
-        const rest = code.slice(i + 1).trimStart();
-        if (rest.startsWith(";")) return code.indexOf(";", i + 1) + 1;
+        const afterClose = code.slice(i + 1).replace(/^[ \t]+/u, "");
+        if (afterClose.startsWith(";")) {
+          const endIdx = code.indexOf(";", i + 1) + 1;
+          if (requirements.requireEquals && !seenEquals) return -1;
+          if (requirements.requireBrace && !seenBrace) return -1;
+          return endIdx;
+        }
       }
     } else if (ch === "(") parenDepth += 1;
     else if (ch === ")") parenDepth = Math.max(0, parenDepth - 1);
@@ -168,24 +233,39 @@ function skipTypeStatementTail(code: string, startIndex: number): number {
     else if (ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
     else if (ch === "<") angleDepth += 1;
     else if (ch === ">" && code[i - 1] !== "=") angleDepth = Math.max(0, angleDepth - 1);
-    else if (ch === ";" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+    else if (ch === "=" && code[i + 1] !== ">" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+      seenEquals = true;
+    } else if (ch === ";" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+      if (requirements.requireEquals && !seenEquals) return -1;
+      if (requirements.requireBrace && !seenBrace) return -1;
       return i + 1;
-    } else if (ch === "\n" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
-      const lookahead = code.slice(i + 1).replace(/^[ \t]+/u, "");
-      if (/^(?:export|import|interface|type|declare|const|let|var|function|async|class|enum|namespace)\b/u.test(lookahead)) {
-        return i + 1;
+    } else if (ch === "\n") {
+      if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+        const lineBefore = code.slice(lineStart, i).trim();
+        const lookahead = code.slice(i + 1).replace(/^[ \t]+/u, "");
+        const continues =
+          /(?:[=|&:?<,([]|=>|\b(?:extends|implements|keyof|typeof|readonly|infer|is|asserts))$/u.test(lineBefore) ||
+          /^(?:[|&?:{=]|=>|\b(?:extends|implements)\b)/u.test(lookahead);
+        if (!continues) {
+          if (requirements.requireEquals && !seenEquals) return -1;
+          if (requirements.requireBrace && !seenBrace) return -1;
+          return i + 1;
+        }
       }
+      lineStart = i + 1;
     }
     i += 1;
   }
-  return braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 ? code.length : -1;
+  if (braceDepth !== 0 || parenDepth !== 0 || bracketDepth !== 0) return -1;
+  if (requirements.requireEquals && !seenEquals) return -1;
+  if (requirements.requireBrace && !seenBrace) return -1;
+  return code.length;
 }
 
 export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean {
   if (!TYPESCRIPT_SOURCE.test(path)) return false;
-  const stripped = stripTsCommentsAndStrings(text);
-  if (stripped === null) return false;
-  const code = stripped.code;
+  const code = stripTsCommentsAndStrings(text);
+  if (code === null) return false;
   let i = 0;
   while (i < code.length) {
     while (i < code.length && /[\s;]/u.test(code[i]!)) i += 1;
@@ -194,7 +274,57 @@ export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean 
     const rest = code.slice(i);
     if (/^export\b/u.test(rest)) {
       const afterExport = rest.slice("export".length).trimStart();
-      if (/^type\b/u.test(afterExport) || /^interface\b/u.test(afterExport) || /^declare\b/u.test(afterExport)) {
+      if (/^type\b/u.test(afterExport)) {
+        const afterType = afterExport.slice("type".length);
+        const starMatch = /^\s*\*(?:\s+as\s+[A-Za-z_$][\w$]*)?/u.exec(afterType);
+        if (starMatch !== null) {
+          const offsetFromI = code.indexOf("type", i) + "type".length + starMatch[0].length;
+          const nextIdx = skipQuotedSpecifierEnd(code, offsetFromI);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        if (/^\s*\{/u.test(afterType)) {
+          const braceStart = code.indexOf("{", i);
+          const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+          if (braceEnd < 0) return false;
+          const inner = code.slice(braceStart + 1, braceEnd - 1);
+          if (!validateNamedSpecifierList(inner, false)) return false;
+          let tail = braceEnd;
+          while (tail < code.length && /[ \t]/u.test(code[tail]!)) tail += 1;
+          if (/^from\b/u.test(code.slice(tail))) {
+            const nextIdx = skipQuotedSpecifierEnd(code, tail);
+            if (nextIdx < 0) return false;
+            i = nextIdx;
+            continue;
+          }
+          if (code[tail] === ";") {
+            i = tail + 1;
+            continue;
+          }
+          if (tail >= code.length || code[tail] === "\n" || code[tail] === "\r") {
+            i = tail;
+            continue;
+          }
+          return false;
+        }
+        if (/^\s+(?!as\b)[A-Za-z_$]/u.test(afterType)) {
+          const nextIdx = skipTypeStatementTail(code, i, { requireEquals: true });
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        return false;
+      }
+      if (/^interface\b/u.test(afterExport)) {
+        if (!/^interface\s+[A-Za-z_$]/u.test(afterExport)) return false;
+        const nextIdx = skipTypeStatementTail(code, i, { requireBrace: true });
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      if (/^declare\b/u.test(afterExport)) {
+        if (!AMBIENT_DECLARE_FOLLOWER_RE.test(afterExport.slice("declare".length))) return false;
         const nextIdx = skipTypeStatementTail(code, i);
         if (nextIdx < 0) return false;
         i = nextIdx;
@@ -204,16 +334,25 @@ export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean 
         const braceStart = code.indexOf("{", i);
         const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
         if (braceEnd < 0) return false;
-        const inner = code.slice(braceStart + 1, braceEnd - 1).trim();
-        const allTypeItems = inner === "" || inner.split(",").every((item) => {
-          const trimmed = item.trim();
-          return trimmed === "" || /^type\s+[A-Za-z_$]/u.test(trimmed);
-        });
-        if (!allTypeItems) return false;
-        const nextIdx = skipTypeStatementTail(code, braceEnd);
-        if (nextIdx < 0) return false;
-        i = nextIdx;
-        continue;
+        const inner = code.slice(braceStart + 1, braceEnd - 1);
+        if (!validateNamedSpecifierList(inner, true)) return false;
+        let tail = braceEnd;
+        while (tail < code.length && /[ \t]/u.test(code[tail]!)) tail += 1;
+        if (/^from\b/u.test(code.slice(tail))) {
+          const nextIdx = skipQuotedSpecifierEnd(code, tail);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        if (code[tail] === ";") {
+          i = tail + 1;
+          continue;
+        }
+        if (tail >= code.length || code[tail] === "\n" || code[tail] === "\r") {
+          i = tail;
+          continue;
+        }
+        return false;
       }
       return false;
     }
@@ -221,22 +360,43 @@ export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean 
     if (/^import\b/u.test(rest)) {
       const afterImport = rest.slice("import".length).trimStart();
       if (/^type\b/u.test(afterImport)) {
-        const nextIdx = skipTypeStatementTail(code, i);
-        if (nextIdx < 0) return false;
-        i = nextIdx;
-        continue;
+        const afterType = afterImport.slice("type".length);
+        if (/^\s*(?:from\b|,)/u.test(afterType)) return false;
+        const starMatch = /^\s*\*\s+as\s+[A-Za-z_$][\w$]*/u.exec(afterType);
+        if (starMatch !== null) {
+          const offsetFromI = code.indexOf("type", i) + "type".length + starMatch[0].length;
+          const nextIdx = skipQuotedSpecifierEnd(code, offsetFromI);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        if (/^\s*\{/u.test(afterType)) {
+          const braceStart = code.indexOf("{", i);
+          const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+          if (braceEnd < 0) return false;
+          if (!validateNamedSpecifierList(code.slice(braceStart + 1, braceEnd - 1), false)) return false;
+          const nextIdx = skipQuotedSpecifierEnd(code, braceEnd);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        const defaultMatch = /^\s+(?!from\b)[A-Za-z_$][\w$]*/u.exec(afterType);
+        if (defaultMatch !== null) {
+          const offsetFromI = code.indexOf("type", i) + "type".length + defaultMatch[0].length;
+          const nextIdx = skipQuotedSpecifierEnd(code, offsetFromI);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        return false;
       }
       if (afterImport.startsWith("{")) {
         const braceStart = code.indexOf("{", i);
         const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
         if (braceEnd < 0) return false;
-        const inner = code.slice(braceStart + 1, braceEnd - 1).trim();
-        const allTypeItems = inner !== "" && inner.split(",").every((item) => {
-          const trimmed = item.trim();
-          return trimmed === "" || /^type\s+[A-Za-z_$]/u.test(trimmed);
-        });
-        if (!allTypeItems) return false;
-        const nextIdx = skipTypeStatementTail(code, braceEnd);
+        const inner = code.slice(braceStart + 1, braceEnd - 1);
+        if (inner.trim() === "" || !validateNamedSpecifierList(inner, true)) return false;
+        const nextIdx = skipQuotedSpecifierEnd(code, braceEnd);
         if (nextIdx < 0) return false;
         i = nextIdx;
         continue;
@@ -244,11 +404,27 @@ export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean 
       return false;
     }
 
-    if (/^(?:interface|type|declare)\b/u.test(rest)) {
-      const kw = /^(?:interface|type|declare)/u.exec(rest)![0];
-      const afterKw = rest.slice(kw.length).trimStart();
-      if (kw === "type" && !/^[A-Za-z_$]/u.test(afterKw)) return false;
-      if (kw === "interface" && !/^[A-Za-z_$]/u.test(afterKw)) return false;
+    if (/^interface\b/u.test(rest)) {
+      const afterKw = rest.slice("interface".length);
+      if (!/^\s+[A-Za-z_$]/u.test(afterKw)) return false;
+      const nextIdx = skipTypeStatementTail(code, i, { requireBrace: true });
+      if (nextIdx < 0) return false;
+      i = nextIdx;
+      continue;
+    }
+
+    if (/^type\b/u.test(rest)) {
+      const afterKw = rest.slice("type".length);
+      if (!/^\s+(?!as\b)[A-Za-z_$]/u.test(afterKw)) return false;
+      const nextIdx = skipTypeStatementTail(code, i, { requireEquals: true });
+      if (nextIdx < 0) return false;
+      i = nextIdx;
+      continue;
+    }
+
+    if (/^declare\b/u.test(rest)) {
+      const afterKw = rest.slice("declare".length);
+      if (!AMBIENT_DECLARE_FOLLOWER_RE.test(afterKw)) return false;
       const nextIdx = skipTypeStatementTail(code, i);
       if (nextIdx < 0) return false;
       i = nextIdx;

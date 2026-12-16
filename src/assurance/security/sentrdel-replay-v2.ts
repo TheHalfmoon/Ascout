@@ -238,7 +238,7 @@ function coverageKeyTuple(key: SentrdelReviewCoverageKeyV2): SentrdelReviewCover
 }
 
 function serializedCoverageKey(key: SentrdelReviewCoverageKeyV2): string {
-  return `${key.capability}\u0000${key.scope}\u0000${key.producer ?? ""}`;
+  return JSON.stringify([key.capability, key.scope, key.producer ?? null]);
 }
 
 function compareLex(a: string, b: string): number {

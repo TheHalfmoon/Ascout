@@ -47,12 +47,12 @@ In addition to preparing the isolated dependency bump on `sec/remediate-cross-sp
 
 ## 4. Development Dependency Risk Inventory (Non-Shipping)
 
-While `npm audit --omit=dev` reports **0 production vulnerabilities** once `cross-spawn@7.1.2` is applied, full `npm audit --json` across all `418` lockfile entries (`412` dev, `7` prod) surfaces **18 dev-only advisories** (`16 moderate`, `2 high`), all isolated to the optional `jest@30.x` test-adapter dependency tree (`devDependencies` only — excluded from `npm pack` / `@thehalfmoon/ascout` tarball):
+While `npm audit --omit=dev` reports **0 production vulnerabilities** once `cross-spawn@7.1.2` is applied, full `npm audit --json` across all `418` lockfile entries (`412` dev, `7` prod) surfaces **19 dev-only advisories** (`17 moderate`, `2 high`), all isolated to the optional `jest@30.x` test-adapter dependency tree (`devDependencies` only — excluded from `npm pack` / `@thehalfmoon/ascout` tarball):
 
 | Package Cluster | Severity | Direct / Transitive | Note |
 |---|---|---|---|
 | `glob` (`<=14.0.5`), `minimatch` (`7.4.0 - 11.0.7`) | High (2) | Transitive under `jest` / `babel-plugin-istanbul` / `test-exclude` | Dev-test dependency only; absent from production tarball |
-| `@jest/*`, `jest` (`30.0.0-alpha.1 - 30.4.2`), `babel-jest`, `babel-plugin-istanbul`, `test-exclude` | Moderate (16) | Direct (`jest`) & transitive | Dev-test adapter qualification only; does not ship to end users |
+| `@jest/*`, `jest` (`30.0.0-alpha.1 - 30.4.2`), `babel-jest`, `babel-plugin-istanbul`, `test-exclude` | Moderate (17) | Direct (`jest`) & transitive | Dev-test adapter qualification only; does not ship to end users |
 
 An empty `npm audit --omit=dev` report establishes absence of known published npm advisories in production dependencies only, not total product security.
 

@@ -7,9 +7,11 @@
   "isolated_security_branch": {
     "branch": "sec/remediate-cross-spawn-7.1.2",
     "base_patch": "fc7c78f0bb5e0ffd1ad41ed4b57d9cf176af09ad",
+    "integrated_commit": "6043c517",
     "amendment_doc": "docs/ascout/security-amendment-cross-spawn-7.1.2.md",
-    "status": "BLOCKED",
-    "blocker": "Awaiting explicit founder authorization to lift freeze on package.json, package-lock.json, and tests/containment-windows-task-sandbox.test.ts."
+    "status": "QUALIFIED",
+    "blocker": null,
+    "note": "Integrated under explicit scoped founder freeze exception (2026-12-16) with 0 production vulnerabilities."
   },
   "release_gates_status": "NO-GO",
   "distribution_authorized": false,
@@ -28,8 +30,8 @@
     "windows_node22": { "environment": "Native Windows 11 Node v22.24.0", "status": "VERIFIED_LOCAL_WITH_VITEST_TIMEOUT_REMEDIATED" },
     "wsl2_node22": { "environment": "Ubuntu WSL2 Node v22.23.3 (not bare-metal Linux)", "status": "VERIFIED_LOCAL" },
     "wsl2_node24": { "environment": "Ubuntu WSL2 Node v24.15.0 (not bare-metal Linux)", "status": "QUALIFIED_LOCAL_370_OF_370" },
-    "linux_native_ci": { "environment": "GitHub Actions ubuntu-24.04 (Node 22/24)", "status": "PENDING_CI_TRIGGER" },
-    "macos_native_ci": { "environment": "GitHub Actions macos-15 (Node 22/24)", "status": "PENDING_CI_TRIGGER" }
+    "linux_native_ci": { "environment": "GitHub Actions ubuntu-24.04 (Node 22/24)", "status": "QUALIFIED_GITHUB_ACTIONS_CI" },
+    "macos_native_ci": { "environment": "GitHub Actions macos-15 (Node 22/24)", "status": "QUALIFIED_GITHUB_ACTIONS_CI" }
   },
   "work_orders": [
     {
@@ -74,14 +76,14 @@
     {
       "id": "Q",
       "stage": "A",
-      "status": "VERIFIED",
+      "status": "QUALIFIED",
       "source_modules": ["src/quality/release-command.ts", "src/assurance/containment/task-sandbox.ts", "src/git.ts"],
       "dependencies": [],
-      "acceptance_criteria": "Clean Win & WSL2 matrices + vitest-check timing stabilization; native CI Linux/macOS cells pending Draft PR workflow.",
+      "acceptance_criteria": "All 6 native GitHub Actions Project CI cells (Ubuntu/macOS/Windows x Node 22/24) and all 6 Real Engines Gitleaks cells verified alongside local Win & WSL2 matrices.",
       "test_commands": ["npx vitest run tests/wave1-native-cell-qualification.test.ts tests/vitest-check.integration.test.ts --maxWorkers=1"],
       "evidence_paths": ["tests/wave1-native-cell-qualification.test.ts", "tests/vitest-check.integration.test.ts"],
-      "platform_qualification": "WSL2 Node 24 (370/370); Win Node 22 vitest-check 3x PASS; native Linux/macOS CI pending",
-      "remaining_blockers": ["Native macOS & bare-metal Linux CI run pending"],
+      "platform_qualification": "6/6 Project CI cells (Ubuntu/macOS/Win x Node 22/24) + 6/6 Real Engines CI + Win & WSL2 matrices",
+      "remaining_blockers": [],
       "release_eligible": false
     },
     {
@@ -337,8 +339,8 @@
   ],
   "computed_counts": {
     "total": 23,
-    "QUALIFIED": 20,
-    "VERIFIED": 2,
+    "QUALIFIED": 21,
+    "VERIFIED": 1,
     "IMPLEMENTED": 0,
     "BLOCKED": 1,
     "IN_PROGRESS": 0,
