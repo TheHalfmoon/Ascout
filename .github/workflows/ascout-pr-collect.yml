@@ -31,6 +31,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build Ascout from this pull request
         run: npm run build
+      - name: Acquire verified Gitleaks binary
+        run: node .github/scripts/acquire-gitleaks.mjs
       - name: Install Chromium for this repository's browser tests
         shell: bash
         run: |
@@ -43,6 +45,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          ASCOUT_GITLEAKS_PATH: ${{ env.ASCOUT_GITLEAKS_EXECUTABLE }}
         shell: bash
         run: |
           # Review sees the PR's changes when HEAD is the merge base and the working tree is the PR

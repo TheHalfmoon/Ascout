@@ -134,4 +134,33 @@ describe("Blocking taint/multi-lang rules and Orcel/Syag-inspired graph intellig
     expect(tightSlice.truncated).toBe(true);
     expect(tightSlice.estimated_bytes).toBeGreaterThan(0);
   });
+
+  it("detects destructured XSS props, VERIFIED eval(param) TAINT003, and explicit untrusted TAINT005 paths without self-dogfooding FPs", () => {
+    const destrXss = reviewSingleFile(
+      "src/ui/banner.tsx",
+      "export function Banner({ markup }: { markup: string }) {\n  return <div dangerouslySetInnerHTML={{ __html: markup }} />;\n}\n",
+    );
+    expect(destrXss.findings.some((f) => f.rule_id === "TAINT004" && f.blocking)).toBe(true);
+
+    const dynEval = reviewSingleFile(
+      "src/eval/run.ts",
+      "export function runExpr(exprText: string): unknown {\n  return eval(exprText);\n}\n",
+    );
+    expect(dynEval.exit_code).toBe(1);
+    expect(dynEval.findings.some((f) => f.rule_id === "TAINT003" && f.verification_state === "CONFIRMED" && f.blocking)).toBe(true);
+
+    const badUploadRead = reviewSingleFile(
+      "src/files/read_upload.ts",
+      'import { readFileSync } from "node:fs";\nexport function readUpload(userPath: string): string {\n  return readFileSync(userPath, "utf8");\n}\n',
+    );
+    expect(badUploadRead.exit_code).toBe(1);
+    expect(badUploadRead.findings.some((f) => f.rule_id === "TAINT005" && f.verification_state === "CONFIRMED" && f.blocking)).toBe(true);
+
+    const safeInternalLock = reviewSingleFile(
+      "src/internal/lock_helper.ts",
+      'import { readFileSync } from "node:fs";\nexport function readLock(lockPath: string): string {\n  return readFileSync(lockPath, "utf8");\n}\n',
+    );
+    expect(safeInternalLock.exit_code).toBe(0);
+    expect(safeInternalLock.findings).toHaveLength(0);
+  });
 });

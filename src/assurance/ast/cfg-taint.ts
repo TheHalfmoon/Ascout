@@ -73,7 +73,16 @@ const JS_CODE_SINK_RE = new RegExp(
 const PY_CODE_SINK_RE = new RegExp(["(?<![.\\w$])(?:ev", "al|ex", "ec)\\s*\\((.+)"].join(""), "u");
 
 const XSS_SINK_RE = new RegExp(
-  ["(?:\\.(?:inner", "HTML|outer", "HTML)\\s*=\\s*(.+)|", "dangerouslySet", "Inner", "HTML\\s*:\\s*(.+)|", "\\bdocument\\.wri", "te\\s*\\((.+))"].join(""),
+  [
+    "(?:\\.(?:inner",
+    "HTML|outer",
+    "HTML)\\s*=\\s*(.+)|",
+    "dangerouslySet",
+    "Inner",
+    "HTML(?:\\s*:\\s*(.+)|\\s*=\\s*\\{\\{\\s*__html\\s*:\\s*([^}]+))|",
+    "\\bdocument\\.wri",
+    "te\\s*\\((.+))",
+  ].join(""),
   "u",
 );
 
@@ -112,6 +121,8 @@ const SSRF_SINK_RE =
   /(?<![.\w$])(?:fetch|axios\.(?:get|post|put|delete|patch|request)|https?\.request|requests\.(?:get|post|put|request)|urllib\.request\.urlopen)\s*\((.+)/u;
 
 const NON_TAINT_PARAM_RE = /^(?:_|self|cls|db|conn|pool|client|store|cache|ctx|req|res|request|response|cb|callback|next|err|error|env|logger|container|el|element|options|opts|cfg|config)$/iu;
+const EXPLICIT_UNTRUSTED_PATH_PARAM_RE =
+  /^(?:user_?path|user_?file|req_?file|req_?path|upload_?path|input_?path|untrusted_?path|raw_?path|client_?path)$/iu;
 
 function extractBalancedParenSlice(text: string, openIdx: number): string | null {
   if (text[openIdx] !== "(") return null;
@@ -161,6 +172,24 @@ function extractFunctionParamNames(code: string, isPython: boolean): string[] | 
       const part = rawParams.slice(start, i).trim();
       start = i + 1;
       if (part.length === 0) continue;
+      if (part.startsWith("{")) {
+        const destrMatch = /^\{([^}]+)\}/u.exec(part);
+        if (destrMatch !== null) {
+          for (const item of destrMatch[1]!.split(",")) {
+            const withoutDefault = item.split("=")[0]!.trim();
+            const segments = withoutDefault.split(":");
+            const boundName = (segments.length > 1 ? segments[1]! : segments[0]!).trim();
+            if (
+              /^[A-Za-z_$][\w$]*$/u.test(boundName) &&
+              !NON_TAINT_PARAM_RE.test(boundName) &&
+              !boundName.startsWith("_")
+            ) {
+              params.push(boundName);
+            }
+          }
+        }
+        continue;
+      }
       // Ignore callback/object-typed parameters like `parseFn: (...) => ...` or `store: { ... }`
       if (/:\s*(?:\(|function\b|\{|Promise<|number\b|boolean\b)/iu.test(part)) continue;
       const ident = /^([A-Za-z_$][\w$]*)/u.exec(part)?.[1];
@@ -386,12 +415,16 @@ function scanTaintFlows(fullSource: string, rawLines: readonly string[], codeLin
       const hit = findReferencedTaintedVar(expr, tainted);
       if (hit !== null) {
         const [varName, entry] = hit;
+        const explicitUntrustedPathParam =
+          spec.rule_id === "TAINT005" &&
+          EXPLICIT_UNTRUSTED_PATH_PARAM_RE.test(entry.steps[0]?.symbol ?? "");
         // For parameter-seeded SQL or path sinks, require actual dynamic string/join construction to avoid static FPs.
         if (
           spec.requireDynamicSqlOrSourceForParam === true &&
           entry.kind === "param_string" &&
           !entry.dynamicStringBuilt &&
-          !inlineDynamicExpr
+          !inlineDynamicExpr &&
+          !explicitUntrustedPathParam
         ) {
           continue;
         }
@@ -399,7 +432,11 @@ function scanTaintFlows(fullSource: string, rawLines: readonly string[], codeLin
           ...entry.steps,
           { kind: "sink", line: lineNo, symbol: varName, snippet: raw.trim().slice(0, 120) },
         ];
-        const directUntrustedSink = spec.rule_id === "TAINT004" || spec.rule_id === "TAINT006";
+        const directUntrustedSink =
+          spec.rule_id === "TAINT003" ||
+          spec.rule_id === "TAINT004" ||
+          spec.rule_id === "TAINT006" ||
+          explicitUntrustedPathParam;
         findings.push({
           rule_id: spec.rule_id,
           severity: "high",

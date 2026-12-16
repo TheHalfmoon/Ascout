@@ -3,7 +3,9 @@ import type { GitChangedFile } from "./git.js";
 import type { ExerciseRecordV1, ExerciseV1 } from "./receipt/model.js";
 
 const JS_TS_SOURCE = /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/u;
+const TYPESCRIPT_SOURCE = /\.(?:ts|mts|cts|tsx)$/iu;
 const TYPESCRIPT_DECLARATION_SOURCE = /\.d\.(?:ts|mts|cts)$/u;
+const DOCS_SURFACE = /(?:^|\/)docs\//u;
 const DEFAULT_JS_TEST_SURFACE =
   /(?:^|\/)(?:__tests__\/.*\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)|[^/]+\.(?:test|spec)\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx))$/u;
 const VITEST_CONFIG_NAME = /^vitest\.config\.(?:js|mjs|cjs|ts|mts|cts)$/u;
@@ -36,12 +38,235 @@ function isRunnerConfig(path: string): boolean {
   return VITEST_CONFIG_NAME.test(name) || JEST_CONFIG_NAME.test(name);
 }
 
+function stripTsCommentsAndStrings(source: string): { code: string; hasRuntimeLiteralOrSyntax: boolean } | null {
+  let out = "";
+  let i = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  while (i < source.length) {
+    const ch = source[i]!;
+    const next = source[i + 1] ?? "";
+    if (inLineComment) {
+      if (ch === "\n") {
+        inLineComment = false;
+        out += "\n";
+      }
+      i += 1;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        out += " ";
+        i += 2;
+      } else {
+        if (ch === "\n") out += "\n";
+        i += 1;
+      }
+      continue;
+    }
+    if (inSingle || inDouble || inTemplate) {
+      out += ch;
+      if (ch === "\\") {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (inSingle && ch === "'") inSingle = false;
+      else if (inDouble && ch === '"') inDouble = false;
+      else if (inTemplate && ch === "`") inTemplate = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      inLineComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inBlockComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === "'") inSingle = true;
+    else if (ch === '"') inDouble = true;
+    else if (ch === "`") inTemplate = true;
+    out += ch;
+    i += 1;
+  }
+  if (inSingle || inDouble || inTemplate || inBlockComment) return null;
+  return { code: out, hasRuntimeLiteralOrSyntax: false };
+}
+
+function skipBalancedBlock(code: string, startIndex: number, openChar: string, closeChar: string): number {
+  let depth = 0;
+  let i = startIndex;
+  let quote: string | null = null;
+  while (i < code.length) {
+    const ch = code[i]!;
+    if (quote !== null) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === openChar) depth += 1;
+    else if (ch === closeChar) {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+function skipTypeStatementTail(code: string, startIndex: number): number {
+  let braceDepth = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let angleDepth = 0;
+  let i = startIndex;
+  let quote: string | null = null;
+  while (i < code.length) {
+    const ch = code[i]!;
+    if (quote !== null) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "{") braceDepth += 1;
+    else if (ch === "}") {
+      braceDepth -= 1;
+      if (braceDepth < 0) return -1;
+      if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+        const rest = code.slice(i + 1).trimStart();
+        if (rest.startsWith(";")) return code.indexOf(";", i + 1) + 1;
+      }
+    } else if (ch === "(") parenDepth += 1;
+    else if (ch === ")") parenDepth = Math.max(0, parenDepth - 1);
+    else if (ch === "[") bracketDepth += 1;
+    else if (ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+    else if (ch === "<") angleDepth += 1;
+    else if (ch === ">" && code[i - 1] !== "=") angleDepth = Math.max(0, angleDepth - 1);
+    else if (ch === ";" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+      return i + 1;
+    } else if (ch === "\n" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+      const lookahead = code.slice(i + 1).replace(/^[ \t]+/u, "");
+      if (/^(?:export|import|interface|type|declare|const|let|var|function|async|class|enum|namespace)\b/u.test(lookahead)) {
+        return i + 1;
+      }
+    }
+    i += 1;
+  }
+  return braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 ? code.length : -1;
+}
+
+export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean {
+  if (!TYPESCRIPT_SOURCE.test(path)) return false;
+  const stripped = stripTsCommentsAndStrings(text);
+  if (stripped === null) return false;
+  const code = stripped.code;
+  let i = 0;
+  while (i < code.length) {
+    while (i < code.length && /[\s;]/u.test(code[i]!)) i += 1;
+    if (i >= code.length) return true;
+
+    const rest = code.slice(i);
+    if (/^export\b/u.test(rest)) {
+      const afterExport = rest.slice("export".length).trimStart();
+      if (/^type\b/u.test(afterExport) || /^interface\b/u.test(afterExport) || /^declare\b/u.test(afterExport)) {
+        const nextIdx = skipTypeStatementTail(code, i);
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      if (afterExport.startsWith("{")) {
+        const braceStart = code.indexOf("{", i);
+        const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+        if (braceEnd < 0) return false;
+        const inner = code.slice(braceStart + 1, braceEnd - 1).trim();
+        const allTypeItems = inner === "" || inner.split(",").every((item) => {
+          const trimmed = item.trim();
+          return trimmed === "" || /^type\s+[A-Za-z_$]/u.test(trimmed);
+        });
+        if (!allTypeItems) return false;
+        const nextIdx = skipTypeStatementTail(code, braceEnd);
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      return false;
+    }
+
+    if (/^import\b/u.test(rest)) {
+      const afterImport = rest.slice("import".length).trimStart();
+      if (/^type\b/u.test(afterImport)) {
+        const nextIdx = skipTypeStatementTail(code, i);
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      if (afterImport.startsWith("{")) {
+        const braceStart = code.indexOf("{", i);
+        const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+        if (braceEnd < 0) return false;
+        const inner = code.slice(braceStart + 1, braceEnd - 1).trim();
+        const allTypeItems = inner !== "" && inner.split(",").every((item) => {
+          const trimmed = item.trim();
+          return trimmed === "" || /^type\s+[A-Za-z_$]/u.test(trimmed);
+        });
+        if (!allTypeItems) return false;
+        const nextIdx = skipTypeStatementTail(code, braceEnd);
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      return false;
+    }
+
+    if (/^(?:interface|type|declare)\b/u.test(rest)) {
+      const kw = /^(?:interface|type|declare)/u.exec(rest)![0];
+      const afterKw = rest.slice(kw.length).trimStart();
+      if (kw === "type" && !/^[A-Za-z_$]/u.test(afterKw)) return false;
+      if (kw === "interface" && !/^[A-Za-z_$]/u.test(afterKw)) return false;
+      const nextIdx = skipTypeStatementTail(code, i);
+      if (nextIdx < 0) return false;
+      i = nextIdx;
+      continue;
+    }
+
+    return false;
+  }
+  return true;
+}
+
 function isChangedProductionSource(file: GitChangedFile): boolean {
   return (
     file.change_kind !== "deleted" &&
     file.line_semantics === "text" &&
     JS_TS_SOURCE.test(file.path) &&
     !TYPESCRIPT_DECLARATION_SOURCE.test(file.path) &&
+    !DOCS_SURFACE.test(file.path) &&
     !DEFAULT_JS_TEST_SURFACE.test(file.path) &&
     !isRunnerConfig(file.path)
   );
@@ -231,7 +456,12 @@ export function buildChangedLineExercise(
 
     const points = pointsByPath.get(file.path);
     if (points === undefined || points.length === 0) {
-      if (isChangedProductionSource(file)) records.push(...unresolvedRecords(file, sourceTaskId));
+      if (isChangedProductionSource(file)) {
+        const text = readSource?.(file.path) ?? null;
+        if (text === null || !isTypeOnlyTypeScriptSource(file.path, text)) {
+          records.push(...unresolvedRecords(file, sourceTaskId));
+        }
+      }
       continue;
     }
 

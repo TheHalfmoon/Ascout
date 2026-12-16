@@ -136,3 +136,206 @@ export function replaySentrdelBundleV2(bundle: SentrdelReplayBundleV2): Sentrdel
     completeness: incomplete ? "incomplete" : "complete_within_scope",
   };
 }
+
+/** Canonical Sentrdel coverage state values (SCREAMING_SNAKE_CASE serialization). */
+export const SENTRDEL_DONOR_COVERAGE_STATES_V2 = [
+  "COVERED",
+  "PARTIAL",
+  "UNSUPPORTED",
+  "UNAVAILABLE",
+  "FAILED",
+  "TIMED_OUT",
+  "SKIPPED_BY_POLICY",
+] as const;
+
+export type SentrdelDonorCoverageStateV2 = (typeof SENTRDEL_DONOR_COVERAGE_STATES_V2)[number];
+
+/** Canonical Sentrdel provider coverage dimensions. */
+export const SENTRDEL_PROVIDER_DIMENSIONS_V2 = [
+  "DETECTION",
+  "STATIC_POSTURE",
+  "CREDENTIALED_LIVE_POSTURE",
+  "CROSS_LAYER_BUSINESS_LOGIC",
+] as const;
+
+export type SentrdelProviderDimensionV2 = (typeof SENTRDEL_PROVIDER_DIMENSIONS_V2)[number];
+
+export const SENTRDEL_PRODUCER_NOT_REPORTED_REASON_V2 = "PRODUCER_NOT_REPORTED" as const;
+
+export interface SentrdelDonorCoverageRecordV2 {
+  readonly coverage_id: string;
+  readonly capability: string;
+  readonly scope: string;
+  readonly producer?: string;
+  readonly provider_dimension?: SentrdelProviderDimensionV2;
+  readonly state: SentrdelDonorCoverageStateV2;
+  readonly reason?: string;
+}
+
+export interface SentrdelReviewCoverageKeyV2 {
+  readonly capability: string;
+  readonly scope: string;
+  readonly producer?: string;
+}
+
+export type SentrdelReviewCoverageSourceV2 =
+  | "OBSERVED_EXPECTED"
+  | "OBSERVED_UNEXPECTED"
+  | "MISSING_EXPECTED";
+
+export interface SentrdelAggregatedCoverageEntryV2 {
+  readonly key: SentrdelReviewCoverageKeyV2;
+  readonly source: SentrdelReviewCoverageSourceV2;
+  readonly record: SentrdelDonorCoverageRecordV2;
+}
+
+export interface SentrdelReviewCoverageSummaryV2 {
+  readonly authority: "OBSERVATION_ONLY";
+  readonly entries: readonly SentrdelAggregatedCoverageEntryV2[];
+  readonly covered_count: number;
+  readonly gap_count: number;
+  readonly complete: boolean;
+}
+
+/** Returns true iff the donor coverage record is strictly COVERED. */
+export function isSentrdelCoverageCompleteV2(record: Pick<SentrdelDonorCoverageRecordV2, "state">): boolean {
+  return record.state === "COVERED";
+}
+
+/**
+ * Returns true iff a coverage record supports a provider security posture claim
+ * (static, credentialed live, or cross-layer business logic posture AND strictly COVERED).
+ */
+export function canSupportProviderSecurityPostureV2(
+  record: Pick<SentrdelDonorCoverageRecordV2, "provider_dimension" | "state">,
+): boolean {
+  return (
+    record.state === "COVERED" &&
+    (record.provider_dimension === "STATIC_POSTURE" ||
+      record.provider_dimension === "CREDENTIALED_LIVE_POSTURE" ||
+      record.provider_dimension === "CROSS_LAYER_BUSINESS_LOGIC")
+  );
+}
+
+function normalizeRequiredKeyPart(value: string, fieldName: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    throw new Error(`Sentrdel coverage ${fieldName} must be non-empty.`);
+  }
+  return trimmed;
+}
+
+function normalizeOptionalProducer(producer: string | undefined): string | undefined {
+  if (producer === undefined) return undefined;
+  return normalizeRequiredKeyPart(producer, "producer");
+}
+
+function coverageKeyTuple(key: SentrdelReviewCoverageKeyV2): SentrdelReviewCoverageKeyV2 {
+  const capability = normalizeRequiredKeyPart(key.capability, "capability");
+  const scope = normalizeRequiredKeyPart(key.scope, "scope");
+  const producer = normalizeOptionalProducer(key.producer);
+  return producer === undefined ? { capability, scope } : { capability, scope, producer };
+}
+
+function serializedCoverageKey(key: SentrdelReviewCoverageKeyV2): string {
+  return `${key.capability}\u0000${key.scope}\u0000${key.producer ?? ""}`;
+}
+
+function compareLex(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareReviewCoverageKeys(a: SentrdelReviewCoverageKeyV2, b: SentrdelReviewCoverageKeyV2): number {
+  return (
+    compareLex(a.capability, b.capability) ||
+    compareLex(a.scope, b.scope) ||
+    compareLex(a.producer ?? "", b.producer ?? "")
+  );
+}
+
+/**
+ * Aggregates expected vs observed Sentrdel coverage records deterministically:
+ * rejects blank keys/coverage IDs and duplicates, preserves unexpected observations,
+ * emits UNAVAILABLE + PRODUCER_NOT_REPORTED for missing expected entries, and counts gaps.
+ */
+export function aggregateSentrdelReviewCoverageV2(
+  expected: readonly SentrdelReviewCoverageKeyV2[],
+  observed: readonly SentrdelDonorCoverageRecordV2[],
+): SentrdelReviewCoverageSummaryV2 {
+  const expectedMap = new Map<string, SentrdelReviewCoverageKeyV2>();
+  for (const rawKey of expected) {
+    const key = coverageKeyTuple(rawKey);
+    const id = serializedCoverageKey(key);
+    if (expectedMap.has(id)) {
+      throw new Error(`Duplicate expected Sentrdel coverage key: ${key.capability}:${key.scope}`);
+    }
+    expectedMap.set(id, key);
+  }
+
+  const observedMap = new Map<string, { readonly key: SentrdelReviewCoverageKeyV2; readonly record: SentrdelDonorCoverageRecordV2 }>();
+  for (const rawRecord of observed) {
+    const coverageId = normalizeRequiredKeyPart(rawRecord.coverage_id, "coverage_id");
+    const key = coverageKeyTuple({
+      capability: rawRecord.capability,
+      scope: rawRecord.scope,
+      ...(rawRecord.producer === undefined ? {} : { producer: rawRecord.producer }),
+    });
+    const id = serializedCoverageKey(key);
+    if (observedMap.has(id)) {
+      throw new Error(`Duplicate observed Sentrdel coverage key: ${key.capability}:${key.scope}`);
+    }
+    if (!SENTRDEL_DONOR_COVERAGE_STATES_V2.includes(rawRecord.state)) {
+      throw new Error(`Unsupported Sentrdel coverage state: ${String(rawRecord.state)}`);
+    }
+    observedMap.set(id, {
+      key,
+      record: {
+        ...rawRecord,
+        coverage_id: coverageId,
+        capability: key.capability,
+        scope: key.scope,
+        ...(key.producer === undefined ? {} : { producer: key.producer }),
+      },
+    });
+  }
+
+  const entries: SentrdelAggregatedCoverageEntryV2[] = [];
+  for (const [id, expectedKey] of expectedMap) {
+    const obs = observedMap.get(id);
+    if (obs !== undefined) {
+      entries.push({ key: obs.key, source: "OBSERVED_EXPECTED", record: obs.record });
+    } else {
+      const producerSuffix = expectedKey.producer ?? "none";
+      entries.push({
+        key: expectedKey,
+        source: "MISSING_EXPECTED",
+        record: {
+          coverage_id: `missing:${expectedKey.capability}:${expectedKey.scope}:${producerSuffix}`,
+          capability: expectedKey.capability,
+          scope: expectedKey.scope,
+          ...(expectedKey.producer === undefined ? {} : { producer: expectedKey.producer }),
+          state: "UNAVAILABLE",
+          reason: SENTRDEL_PRODUCER_NOT_REPORTED_REASON_V2,
+        },
+      });
+    }
+  }
+
+  for (const [id, obs] of observedMap) {
+    if (!expectedMap.has(id)) {
+      entries.push({ key: obs.key, source: "OBSERVED_UNEXPECTED", record: obs.record });
+    }
+  }
+
+  entries.sort((left, right) => compareReviewCoverageKeys(left.key, right.key));
+  const coveredCount = entries.filter((entry) => isSentrdelCoverageCompleteV2(entry.record)).length;
+  const gapCount = entries.length - coveredCount;
+
+  return {
+    authority: "OBSERVATION_ONLY",
+    entries,
+    covered_count: coveredCount,
+    gap_count: gapCount,
+    complete: gapCount === 0,
+  };
+}

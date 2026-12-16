@@ -1,9 +1,9 @@
 # Security Amendment Proposal — `cross-spawn@7.1.2` Runtime Dependency Remediation
 
 - **Document ID:** `SEC-AMEND-2026-12-14-CROSS-SPAWN-7.1.2`
-- **Target Implementation Branch:** `feat/astra-v2-implementation` (frozen paths unchanged without explicit founder approval)
-- **Isolated Remediation Branch:** `sec/remediate-cross-spawn-7.1.2` (historical baseline `fc7c78f0bb5e0ffd1ad41ed4b57d9cf176af09ad`, rebased onto unified `feat/astra-v2-implementation` head in Wave 5)
-- **Status:** **PROPOSED — AWAITING EXPLICIT FOUNDER SIGN-OFF TO LIFT `package.json` / `package-lock.json` FREEZE**
+- **Target Implementation Branch:** `feat/astra-v2-implementation` (narrowly scoped founder freeze exception granted for `package.json`, `package-lock.json`, and `tests/containment-windows-task-sandbox.test.ts` on 2026-12-16)
+- **Isolated Remediation Branch:** `sec/remediate-cross-spawn-7.1.2` (`7ce0cbbb33247226efe3055623d62aaf8e48bb7b`, cherry-picked onto `feat/astra-v2-implementation` as `6043c517`)
+- **Status:** **AUTHORIZED & INTEGRATED ON `feat/astra-v2-implementation` (2026-12-16)** — Founder explicit authorization: *"I approve the narrowly scoped modification of package.json and package-lock.json required to remediate the cross-spawn vulnerabilities, including integration of security commit 7ce0cbbb, subject to exact-candidate regression and security qualification. This authorization does not approve publication, release-gate promotion or merging PR #827 into main."*
 
 ---
 
@@ -60,5 +60,5 @@ An empty `npm audit --omit=dev` report establishes absence of known published np
 
 ## 5. Governance Controls Preserved
 
-- **R1 / Release Gates:** Human R1 sign-off and `docs/ascout/master-plan/release-gates.json` (`NO-GO`) remain unchanged; independent AI audits are never represented as human R1 sign-off.
-- **No Unapproved Promotion:** `sec/remediate-cross-spawn-7.1.2` MUST NOT be merged into `feat/astra-v2-implementation` or released until the founder explicitly approves lifting the dependency-lock freeze for `cross-spawn@7.1.2`.
+- **R1 / Release Gates:** Human R1 sign-off and `docs/ascout/master-plan/release-gates.json` (`NO-GO`) remain unchanged; independent AI audits are never represented as human R1 sign-off. Publication, release-gate promotion, and merging PR #827 into `main` remain unauthorized.
+- **Scoped Integration Control:** Explicit founder sign-off was granted on 2026-12-16 for integrating `7ce0cbbb33247226efe3055623d62aaf8e48bb7b` (`cross-spawn@7.1.2`) onto `feat/astra-v2-implementation` (`6043c517`), subject to exact-candidate regression and security qualification on the final unified commit.

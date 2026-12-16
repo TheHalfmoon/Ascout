@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LcovLinePoint } from "../src/coverage/lcov.js";
 import type { GitChangedFile } from "../src/git.js";
-import { buildChangedLineExercise } from "../src/exercise.js";
+import { buildChangedLineExercise, isTypeOnlyTypeScriptSource } from "../src/exercise.js";
 
 function changed(
   path: string,
@@ -111,5 +111,54 @@ describe("T055 changed executable exercise intersection", () => {
     );
 
     expect(exercise.records.map(({ path, line }) => `${path}:${line}`)).toEqual(["src/a.ts:1", "src/z.ts:2"]);
+  });
+
+  it("skips docs scripts and pure type-only TypeScript files while keeping runtime TS files UNRESOLVED without points", () => {
+    const files: Record<string, string> = {
+      "src/intelligence/types.ts": [
+        "import type { ExerciseV1 } from '../receipt/model.js';",
+        "export type Mode = 'fast' | 'deep';",
+        "export interface Config { readonly mode: Mode; readonly ok?: ExerciseV1; }",
+      ].join("\n"),
+      "src/runtime.ts": "export const answer = 42;\n",
+    };
+    const exercise = buildChangedLineExercise(
+      [
+        changed("docs/ascout/master-plan/finding-probe.mjs", [[1, 5]]),
+        changed("src/intelligence/types.ts", [[1, 3]]),
+        changed("src/runtime.ts", [[1, 1]]),
+      ],
+      [],
+      "test",
+      undefined,
+      (path) => files[path] ?? null,
+    );
+
+    expect(exercise.records).toEqual([
+      {
+        path: "src/runtime.ts",
+        line: 1,
+        state: "UNRESOLVED",
+        execution_count: null,
+        source_task_ids: ["test"],
+        reason: "coverage_source_mapping_unresolved",
+      },
+    ]);
+    expect(exercise.unresolved_lines).toBe(1);
+  });
+
+  it("classifies pure type-only TS forms vs comments, strings, unclosed literals, and runtime statements accurately", () => {
+    expect(isTypeOnlyTypeScriptSource("src/a.js", "export type X = number;")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "// comment\n/* block /* nested text */ import { type Foo } from './x'\nexport { type Foo } from './x'\n")).toBe(true);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", 'export type Msg = "escaped \\"quote\\"" | \'single\' | `tpl ${string}`\ninterface Box<T extends { k: string }> { items: [T] }\ndeclare const envFlag: boolean;\n')).toBe(true);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export type A = string\nexport type B = number")).toBe(true);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export type Unclosed = 'oops")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "/* unclosed block")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "import { val } from './x';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "import './side-effect';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export { val } from './x';")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export const x = 1;")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "type Broken = {")).toBe(false);
+    expect(isTypeOnlyTypeScriptSource("src/a.ts", "export { unclosed")).toBe(false);
   });
 });
