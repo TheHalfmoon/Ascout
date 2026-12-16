@@ -131,6 +131,7 @@ describe("T055 changed executable exercise intersection", () => {
       [],
       "test",
       undefined,
+      undefined,
       (path) => files[path] ?? null,
     );
 

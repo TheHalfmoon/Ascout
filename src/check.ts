@@ -2427,6 +2427,7 @@ async function runCheckWithinCancellation(
             "test",
             exerciseBranchPoints ?? undefined,
             readChangedSource,
+            readChangedSource,
           );
       const exercise: ExerciseV1 = {
         changed_executable_lines: fullExercise.changed_executable_lines,

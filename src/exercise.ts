@@ -436,6 +436,7 @@ export function buildChangedLineExercise(
   sourceTaskId: string,
   branchPoints?: readonly LcovBranchPoint[],
   readSource?: ChangedSourceReader,
+  readUncoveredTypeCheck?: ChangedSourceReader,
 ): ExerciseV1 & BranchExercise {
   const pointsByPath = new Map<string, LcovLinePoint[]>();
   for (const point of coveragePoints) {
@@ -457,7 +458,7 @@ export function buildChangedLineExercise(
     const points = pointsByPath.get(file.path);
     if (points === undefined || points.length === 0) {
       if (isChangedProductionSource(file)) {
-        const text = readSource?.(file.path) ?? null;
+        const text = readUncoveredTypeCheck?.(file.path) ?? null;
         if (text === null || !isTypeOnlyTypeScriptSource(file.path, text)) {
           records.push(...unresolvedRecords(file, sourceTaskId));
         }

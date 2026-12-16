@@ -7,7 +7,7 @@ This file records the exact direct third-party packages selected by Ascout and t
 
 ## Current manifest/lockfile reconciliation (2026-10-24)
 
-- Runtime direct dependencies: **1** — `cross-spawn@7.0.6` (MIT). `playwright@1.63.0` (Apache-2.0) moved to development dependencies on 2026-11-13: no module reachable from the shipped entry points (`dist/cli.js`, `dist/github/publish-cli.js`) loads it, so installing the release no longer downloads it. It returns to runtime dependencies when a browser engine ships.
+- Runtime direct dependencies: **1** — `cross-spawn@7.1.2` (MIT). `playwright@1.63.0` (Apache-2.0) moved to development dependencies on 2026-11-13: no module reachable from the shipped entry points (`dist/cli.js`, `dist/github/publish-cli.js`) loads it, so installing the release no longer downloads it. It returns to runtime dependencies when a browser engine ships.
 - Direct development dependencies: **7** — `@types/node`, `@vitest/coverage-v8`, `jest`, `playwright`, `typescript`, `vite`, `vitest` at the versions listed below.
 - The current eight direct dependencies are represented in the notice ledger below. `playwright-core@1.63.0` is a transitive package of `playwright`, not a direct dependency.
 - Development-only override (2026-11-13): inside Jest's `glob@10.5.0`, `minimatch` is pinned to `11.0.3` (ISC), with its dependencies `brace-expansion@5.0.12` (MIT) and `@isaacs/nonrecursive-glob-match@1.0.3` (BlueOak-1.0.0), each at least two weeks old, to fix GHSA-g3hv-75wg-m249 (minimatch below 11.0.1). Nothing in the shipped package depends on them.
@@ -80,13 +80,13 @@ This conclusion is scoped to the exact direct package versions below. Transitive
 
 ## Direct dependencies
 
-### `cross-spawn` 7.0.6
+### `cross-spawn` 7.1.2
 
 - Role: product runtime dependency
 - License: MIT
-- Upstream: `moxystudio/node-cross-spawn`, tag `v7.0.6`
-- Registry tarball: `https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz`
-- SRI: `sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==`
+- Upstream: `moxystudio/node-cross-spawn`, tag `v7.1.2`
+- Registry tarball: `https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz`
+- SRI: `sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==`
 
 ### `playwright` 1.63.0
 
