@@ -125,10 +125,18 @@ function initializeControlledBranchFixture(mode: ControlledLcovMode): string {
 
   writeFileSync(join(root, "src", "used.js"), "export function used() { return 2; }\n");
   run(root, "git", ["init", "-q"]);
-  run(root, "git", ["config", "user.name", "Ascout T103 Fixture"]);
-  run(root, "git", ["config", "user.email", "t103@example.invalid"]);
   run(root, "git", ["add", "."]);
-  run(root, "git", ["commit", "-qm", "baseline"]);
+  run(root, "git", [
+    "-c",
+    "user.name=Ascout T103 Fixture",
+    "-c",
+    "user.email=t103@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "baseline",
+  ]);
   writeFileSync(join(root, "src", "used.js"), "export function used() { return 1 + 1; }\n");
   return root;
 }
@@ -219,7 +227,9 @@ describe("T103 runCheck Vitest branch receipt integration", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 15_000);
+    // Windows Node 22 nested vitest-shim + git setup measured 15.6s-21.4s under host contention;
+    // keep runCheck's internal fail-closed timeouts intact while giving the fixture wrapper a 45s budget.
+  }, 45_000);
 
   it("publishes resolved branch evidence and makes a branch-only miss exit 4", async () => {
     const root = initializeControlledBranchFixture("resolved_gap");
@@ -263,7 +273,7 @@ describe("T103 runCheck Vitest branch receipt integration", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 45_000);
 
   it.each(FAIL_CLOSED_MODES)("fails closed for %s branch normalization instead of manufacturing empty evidence", async (mode) => {
     const root = initializeControlledBranchFixture(mode);
@@ -281,5 +291,5 @@ describe("T103 runCheck Vitest branch receipt integration", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 45_000);
 });

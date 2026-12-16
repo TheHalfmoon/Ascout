@@ -79,6 +79,9 @@ const NPM_SHIMS: Readonly<Record<string, string>> = { "npm.cmd": "npm-cli.js", "
  * use the Node folder (Windows CI, 2026-11-16). Other batch files run through cmd.exe, escaped exactly
  * as cross-spawn escapes them for Node's own launches.
  */
+const WINDOWS_BATCH_PATH_META_RE = /[&|<>^%!;"]/u;
+const WINDOWS_BATCH_ARG_META_RE = /[&|<>^%!]/u;
+
 export function windowsCommandLineV1(file: string, argv: readonly string[], nodeFolder?: string): { app: string; commandLine: string } {
   if (!win32.isAbsolute(file)) throw new Error(`a sandboxed command must be an absolute path resolved outside the repository: ${JSON.stringify(file)}`);
   const script = NPM_SHIMS[win32.basename(file).toLowerCase()];
@@ -88,8 +91,20 @@ export function windowsCommandLineV1(file: string, argv: readonly string[], node
     // the container can't; these flags make it use the path as given.
     return { app: node, commandLine: [node, "--preserve-symlinks", "--preserve-symlinks-main", win32.join(nodeFolder, "node_modules", "npm", "bin", script), ...argv].map(quoteWindowsArgV1).join(" ") };
   }
+  const isBatch = /\.(?:cmd|bat)$/iu.test(file);
+  if (isBatch && WINDOWS_BATCH_PATH_META_RE.test(file)) {
+    throw new Error("a sandboxed batch path must not contain Windows cmd shell metacharacters");
+  }
   const parsed = crossSpawn._parse(file, argv, {});
-  if (parsed.options.windowsVerbatimArguments === true) return { app: parsed.command, commandLine: [quoteWindowsArgV1(parsed.command), ...parsed.args].join(" ") };
+  if (parsed.options.windowsVerbatimArguments === true) {
+    if (WINDOWS_BATCH_PATH_META_RE.test(file)) {
+      throw new Error("a sandboxed batch path must not contain Windows cmd shell metacharacters");
+    }
+    if (argv.some((arg) => WINDOWS_BATCH_ARG_META_RE.test(arg))) {
+      throw new Error("sandboxed batch arguments must not contain Windows cmd shell metacharacters");
+    }
+    return { app: parsed.command, commandLine: [quoteWindowsArgV1(parsed.command), ...parsed.args].join(" ") };
+  }
   return { app: file, commandLine: [file, ...argv].map(quoteWindowsArgV1).join(" ") };
 }
 

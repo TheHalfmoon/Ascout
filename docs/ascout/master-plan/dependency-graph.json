@@ -1,0 +1,236 @@
+{
+  "historicalV1": {
+    "prerequisites": {
+      "G": [],
+      "H": [
+        "G"
+      ],
+      "I": [
+        "H"
+      ],
+      "Q": [],
+      "E": [],
+      "B": [],
+      "P": [
+        "B"
+      ],
+      "R": [
+        "B",
+        "E"
+      ],
+      "V": [
+        "B",
+        "E"
+      ],
+      "A": [
+        "R",
+        "V"
+      ],
+      "M": [
+        "B",
+        "V"
+      ],
+      "S": [
+        "E"
+      ],
+      "D": [
+        "S",
+        "R"
+      ],
+      "T": [
+        "G",
+        "R"
+      ],
+      "U": [
+        "T"
+      ],
+      "N": [
+        "E"
+      ],
+      "F": [
+        "U",
+        "V",
+        "N"
+      ],
+      "W": [
+        "E"
+      ],
+      "X": [
+        "W"
+      ],
+      "Y": [
+        "E"
+      ],
+      "C": [
+        "E",
+        "V"
+      ],
+      "J": [
+        "C"
+      ],
+      "Z": [
+        "I",
+        "Q",
+        "P",
+        "A",
+        "M",
+        "D",
+        "F",
+        "X",
+        "Y",
+        "J"
+      ]
+    },
+    "critical": [
+      "E",
+      "R",
+      "T",
+      "U",
+      "F",
+      "Z"
+    ],
+    "days": 27,
+    "effort": 90
+  },
+  "prerequisites": {
+    "G": [],
+    "H": [
+      "G"
+    ],
+    "I": [
+      "H"
+    ],
+    "Q": [],
+    "E": [],
+    "B": [],
+    "P": [
+      "B"
+    ],
+    "R": [
+      "B",
+      "E"
+    ],
+    "V": [
+      "B",
+      "E"
+    ],
+    "A": [
+      "R",
+      "V"
+    ],
+    "M": [
+      "B",
+      "V"
+    ],
+    "S": [
+      "E"
+    ],
+    "D": [
+      "E",
+      "R"
+    ],
+    "T": [
+      "G",
+      "R"
+    ],
+    "U": [
+      "T"
+    ],
+    "N": [
+      "E"
+    ],
+    "F": [
+      "U",
+      "V",
+      "N"
+    ],
+    "W": [
+      "E"
+    ],
+    "X": [
+      "E"
+    ],
+    "Y": [
+      "E"
+    ],
+    "C": [
+      "E",
+      "V"
+    ],
+    "J": [
+      "C"
+    ],
+    "Z": [
+      "I",
+      "Q",
+      "E"
+    ]
+  },
+  "v06Reconciliation": [
+    "G",
+    "H",
+    "I"
+  ],
+  "nativeParallel": [
+    "Q"
+  ],
+  "candidateMinimum": [
+    "I",
+    "Q",
+    "E",
+    "Z"
+  ],
+  "conditionalClaims": {
+    "verifiedRepair": [
+      "F"
+    ],
+    "coordinatedReview": [
+      "A"
+    ],
+    "models": [
+      "M"
+    ],
+    "supplyChain": [
+      "D"
+    ],
+    "nativeSecurity": [
+      "S"
+    ],
+    "browser": [
+      "W"
+    ],
+    "mobile": [
+      "X"
+    ],
+    "runtime": [
+      "Y"
+    ],
+    "performance": [
+      "P"
+    ],
+    "studio": [
+      "J"
+    ],
+    "agents": [
+      "C"
+    ]
+  },
+  "criticalByScope": {
+    "minimum": [
+      "G",
+      "H",
+      "I",
+      "Z"
+    ],
+    "withRepair": [
+      "E",
+      "R",
+      "T",
+      "U",
+      "F",
+      "Z"
+    ]
+  },
+  "estimateBasis": "Historical 90 days across all pilots. Unlimited staffing, no waits, minimum 12 and repair 27 days. Not commitments. Include transitive dependencies before evaluating Z.",
+  "authority": "No gate or user decision follows from graph completion"
+}

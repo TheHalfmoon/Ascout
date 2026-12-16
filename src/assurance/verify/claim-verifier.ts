@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { defaultRunSafeGitBufferV2 } from "../review/git-review-scope.js";
 
 import { redactSecretMarkers } from "../../browser/secret-markers.js";
-import { composeSourceState } from "../../check.js";
+import { composeDriftCheckSourceState, composeSourceState } from "../../check.js";
 import { redactLocalPathFromError } from "../../command-functions.js";
 import { canonicalRepositoryRoot } from "../../discovery.js";
 import { isValidSha256HexV1, readBoundedRegularFileV1, redactEvidenceTextV1, sha256HexV1 } from "../../evidence/cas-store.js";
@@ -158,6 +158,7 @@ export type ClaimManifestLoadResultV1 =
 export interface VerifyClaimsOptionsV1 {
   readonly record?: boolean;
   readonly allowUnsupportedClaims?: boolean;
+  readonly skipUnsupportedRepoCheck?: boolean;
   readonly readSourceState?: (repoRoot: string) => SourceStateV1;
   readonly readCasObject?: typeof getCasObjectV1;
 }
@@ -798,7 +799,9 @@ export async function verifyClaimsV1(
   options: VerifyClaimsOptionsV1 = {},
 ): Promise<ClaimVerifyReportV1> {
   const canonicalRoot = canonicalRepositoryRoot(repoRoot);
-  refuseUnsupportedRepository(canonicalRoot);
+  if (options.skipUnsupportedRepoCheck !== true) {
+    refuseUnsupportedRepository(canonicalRoot);
+  }
 
   const claimsCheck = validateContainedClaimPathV1(canonicalRoot, claimsPathRel, "Claims path", false);
   if (claimsCheck.kind === "error") {
@@ -806,7 +809,8 @@ export async function verifyClaimsV1(
   }
   const safeClaimsRel = sanitizeAssuranceTextV1(claimsCheck.pathRel, canonicalRoot);
 
-  const readSource = options.readSourceState ?? composeSourceState;
+  const readSource = options.readSourceState ?? composeDriftCheckSourceState;
+  const readEndSource = options.readSourceState ?? composeDriftCheckSourceState;
   const readCas = options.readCasObject ?? getCasObjectV1;
   const startSource = readSource(canonicalRoot);
   const startEvidenceSource: EvidenceSourceIdentityV1 = {
@@ -816,13 +820,23 @@ export async function verifyClaimsV1(
     dirty: startSource.unstaged_changed_count > 0 || startSource.included_untracked_count > 0,
   };
   const sourceIdentity = `${startSource.head_sha}:${startSource.tree_digest}`;
-  const comparison = readWorkingTreeComparison(canonicalRoot, startSource.head_sha);
-  const actualChangedPaths = new Set<string>(comparison.changed_files.map((item) => item.path));
-  const changeKindByPath = new Map<string, string>(comparison.changed_files.map((item) => [item.path, item.change_kind]));
+  let cachedActualChangedPaths: Set<string> | null = null;
+  let cachedChangeKindByPath: Map<string, string> | null = null;
+  const ensureWorkingTreeComparison = (): {
+    readonly actualChangedPaths: Set<string>;
+    readonly changeKindByPath: Map<string, string>;
+  } => {
+    if (cachedActualChangedPaths === null || cachedChangeKindByPath === null) {
+      const comparison = readWorkingTreeComparison(canonicalRoot, startSource.head_sha);
+      cachedActualChangedPaths = new Set<string>(comparison.changed_files.map((item) => item.path));
+      cachedChangeKindByPath = new Map<string, string>(comparison.changed_files.map((item) => [item.path, item.change_kind]));
+    }
+    return { actualChangedPaths: cachedActualChangedPaths, changeKindByPath: cachedChangeKindByPath };
+  };
   const gitRef = `git:working-tree-comparison:${startSource.head_sha}:${startSource.tree_digest}`;
 
   const listed = listEvidenceManifestsV1(canonicalRoot);
-  const verifiedStore = verifyEvidenceV1(canonicalRoot, "all");
+  const verifiedStore = verifyEvidenceV1(canonicalRoot, "all", { listed });
   const statusById = new Map<string, string>(verifiedStore.items.map((item) => [item.evidence_id, item.status]));
   const storeTampered = verifiedStore.status === "TAMPERED";
 
@@ -848,6 +862,7 @@ export async function verifyClaimsV1(
     }
     if (predicate.kind === "files_changed" || predicate.kind === "files_created" || predicate.kind === "files_deleted") {
       const uniqueClaimed = validateClaimPathsArrayV1(canonicalRoot, predicate.paths, predicate.kind);
+      const { actualChangedPaths, changeKindByPath } = ensureWorkingTreeComparison();
       if (predicate.kind === "files_created") {
         const failed = uniqueClaimed.filter((p) => {
           const kind = changeKindByPath.get(p);
@@ -1355,7 +1370,10 @@ export async function verifyClaimsV1(
       const missingPaths: string[] = [];
       for (const rawEntry of predicate.paths) {
         const checked = validateContainedClaimPathV1(canonicalRoot, rawEntry, "feature_implemented path", true);
-        if (checked.kind === "error" || (predicate.require_diff === true && !actualChangedPaths.has(checked.pathRel))) {
+        if (
+          checked.kind === "error" ||
+          (predicate.require_diff === true && !ensureWorkingTreeComparison().actualChangedPaths.has(checked.pathRel))
+        ) {
           missingPaths.push(rawEntry);
         }
       }
@@ -2003,7 +2021,10 @@ export async function verifyClaimsV1(
   }
 
   const agent = manifest.agent === undefined ? null : sanitizeAssuranceTextV1(manifest.agent, canonicalRoot);
-  const endSource = readSource(canonicalRoot);
+  const endSource =
+    options.readSourceState === undefined
+      ? composeDriftCheckSourceState(canonicalRoot, startSource)
+      : readEndSource(canonicalRoot);
   if (hasSourceDriftedV1(startSource, endSource)) {
     return {
       schema_version: CLAIM_VERIFY_SCHEMA_VERSION,

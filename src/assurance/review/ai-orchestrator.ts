@@ -127,6 +127,47 @@ export interface MultiEngineAiReviewInputV3 {
   readonly pathResolver?: (command: string, env: NodeJS.ProcessEnv) => string | null;
   readonly cliRunner?: (request: CliEngineExecInputV3) => Promise<CliEngineExecResultV3> | CliEngineExecResultV3;
   readonly signal?: AbortSignal;
+  /** Optional provider circuit breaker shared across calls; defaults to a fresh per-run breaker. */
+  readonly circuitBreaker?: ProviderCircuitBreakerV3;
+}
+
+const TRANSIENT_FAILURE_REASON_RE = /(?:HTTP (?:429|503|504)|did not answer in time|could not be reached|timed out)/iu;
+
+/**
+ * Bounded per-provider circuit breaker preventing repeated HTTP 429/503/504 or timeout stalls
+ * from blocking multi-engine review pipelines or deterministic fallback execution.
+ */
+export class ProviderCircuitBreakerV3 {
+  private readonly threshold: number;
+  private readonly failures = new Map<string, number>();
+
+  constructor(threshold = 2) {
+    this.threshold = Math.max(1, Math.trunc(threshold));
+  }
+
+  private keyFor(engine: Pick<DiscoveredAiEngineV3, "kind" | "target">): string {
+    return `${engine.kind}:${engine.target}`;
+  }
+
+  isOpen(engine: Pick<DiscoveredAiEngineV3, "kind" | "target">): boolean {
+    return (this.failures.get(this.keyFor(engine)) ?? 0) >= this.threshold;
+  }
+
+  recordSuccess(engine: Pick<DiscoveredAiEngineV3, "kind" | "target">): void {
+    this.failures.delete(this.keyFor(engine));
+  }
+
+  recordFailure(engine: Pick<DiscoveredAiEngineV3, "kind" | "target">, reason: string): boolean {
+    if (!TRANSIENT_FAILURE_REASON_RE.test(reason)) return false;
+    const key = this.keyFor(engine);
+    const next = (this.failures.get(key) ?? 0) + 1;
+    this.failures.set(key, next);
+    return next >= this.threshold;
+  }
+
+  failureCount(engine: Pick<DiscoveredAiEngineV3, "kind" | "target">): number {
+    return this.failures.get(this.keyFor(engine)) ?? 0;
+  }
 }
 
 export interface MultiEngineAiReviewResultV3 {
@@ -538,6 +579,7 @@ function collectValidCandidates(
   binding: ObservationExecutionBindingV1,
   allowedSet: ReadonlySet<string>,
   secrets: readonly string[],
+  promptLineageId: string,
 ): { readonly accepted: readonly CandidateFindingV3[]; readonly rawCount: number; readonly rejectedCount: number; readonly wellFormed: boolean } {
   const parsed = parseReviewFindingsV1(unwrapJsonFenceV1(rawJsonContent), binding, (t) =>
     redactExactValues(t, secrets),
@@ -573,6 +615,7 @@ function collectValidCandidates(
       line: obs.location_hint.start_line,
       message: obs.body,
       remediation: "Review and verify AI advisory against source code and tests.",
+      prompt_lineage_id: promptLineageId,
     });
   }
 
@@ -602,6 +645,7 @@ export async function runLocalMultiEngineAiReviewV3(
     ...input.promptInput,
     env,
   });
+  const promptLineageId = `prompt:${promptResult.capsule.capsule_id}:${createHash("sha256").update(promptResult.prompt, "utf8").digest("hex").slice(0, 16)}`;
   const allowedSet = new Set<string>(promptResult.allowed_paths);
   const discovered = discoverLocalAiEnginesV3({
     repositoryRoot: input.repositoryRoot,
@@ -622,6 +666,7 @@ export async function runLocalMultiEngineAiReviewV3(
   const engineRuns: AiEngineRunRecordV3[] = [];
   const cliExec = input.cliRunner ?? defaultCliRunner;
   const childEnv = sanitizedAiSubprocessEnv(env);
+  const breaker = input.circuitBreaker ?? new ProviderCircuitBreakerV3();
 
   for (const engine of discovered) {
     if (input.signal?.aborted === true) {
@@ -634,6 +679,21 @@ export async function runLocalMultiEngineAiReviewV3(
         accepted_count: 0,
         rejected_count: 0,
         detail: "aborted by caller signal before execution",
+      });
+      continue;
+    }
+    if (breaker.isOpen(engine)) {
+      const msg = `Circuit breaker open for '${engine.kind}' at '${engine.target}'; falling back to remaining authorized engines or deterministic analysis.`;
+      limitations.push(msg);
+      engineRuns.push({
+        engine_id: engine.engine_id,
+        kind: engine.kind,
+        status: "skipped",
+        version: "unknown",
+        raw_count: 0,
+        accepted_count: 0,
+        rejected_count: 0,
+        detail: msg,
       });
       continue;
     }
@@ -677,6 +737,7 @@ export async function runLocalMultiEngineAiReviewV3(
           ? await callLocalReviewModelV1(callArgs)
           : await callOpenAICompatibleModelV1(callArgs);
       if (!callRes.ok) {
+        breaker.recordFailure(engine, callRes.reason);
         limitations.push(`Engine '${engine.engine_id}' failed: ${callRes.reason}`);
         engineRuns.push({
           engine_id: engine.engine_id,
@@ -690,6 +751,7 @@ export async function runLocalMultiEngineAiReviewV3(
         });
         continue;
       }
+      breaker.recordSuccess(engine);
       rawContent = callRes.content;
       observedVersion = callRes.version;
     } else {
@@ -713,6 +775,7 @@ export async function runLocalMultiEngineAiReviewV3(
           execRes.timedOut === true
             ? "CLI review timed out"
             : execRes.errorMessage ?? `CLI exited with code ${String(execRes.exitCode)}`;
+        breaker.recordFailure(engine, failDetail);
         limitations.push(`Engine '${engine.engine_id}' failed: ${failDetail}`);
         engineRuns.push({
           engine_id: engine.engine_id,
@@ -726,6 +789,7 @@ export async function runLocalMultiEngineAiReviewV3(
         });
         continue;
       }
+      breaker.recordSuccess(engine);
       rawContent = execRes.stdout;
       observedVersion = "cli";
       if (engine.kind === "ocr") {
@@ -746,7 +810,7 @@ export async function runLocalMultiEngineAiReviewV3(
       }
     }
 
-    const vetted = collectValidCandidates(rawContent, engine, binding, allowedSet, secrets);
+    const vetted = collectValidCandidates(rawContent, engine, binding, allowedSet, secrets, promptLineageId);
     if (!vetted.wellFormed) {
       limitations.push(`Engine '${engine.engine_id}' returned malformed non-JSON review output.`);
       engineRuns.push({

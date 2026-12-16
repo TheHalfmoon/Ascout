@@ -3,7 +3,9 @@ import type { GitChangedFile } from "./git.js";
 import type { ExerciseRecordV1, ExerciseV1 } from "./receipt/model.js";
 
 const JS_TS_SOURCE = /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/u;
+const TYPESCRIPT_SOURCE = /\.(?:ts|mts|cts|tsx)$/iu;
 const TYPESCRIPT_DECLARATION_SOURCE = /\.d\.(?:ts|mts|cts)$/u;
+const DOCS_SURFACE = /^docs\//u;
 const DEFAULT_JS_TEST_SURFACE =
   /(?:^|\/)(?:__tests__\/.*\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)|[^/]+\.(?:test|spec)\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx))$/u;
 const VITEST_CONFIG_NAME = /^vitest\.config\.(?:js|mjs|cjs|ts|mts|cts)$/u;
@@ -36,12 +38,411 @@ function isRunnerConfig(path: string): boolean {
   return VITEST_CONFIG_NAME.test(name) || JEST_CONFIG_NAME.test(name);
 }
 
+const AMBIENT_DECLARE_FOLLOWER_RE =
+  /^\s+(?:function|const|let|var|class|abstract\s+class|enum|const\s+enum|namespace|module|global|type|interface|async\s+function)\b/u;
+const TYPE_SPECIFIER_ITEM_RE =
+  /^type\s+(?!as\b)[A-Za-z_$][\w$]*(?:\s+as\s+[A-Za-z_$][\w$]*)?$/u;
+const PLAIN_SPECIFIER_ITEM_RE =
+  /^(?!as\b)(?:type\s+)?(?!as\b)[A-Za-z_$][\w$]*(?:\s+as\s+[A-Za-z_$][\w$]*)?$/u;
+
+function stripTsCommentsAndStrings(source: string): string | null {
+  let out = "";
+  let i = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  while (i < source.length) {
+    const ch = source[i]!;
+    const next = source[i + 1] ?? "";
+    if (inLineComment) {
+      if (ch === "\n") {
+        inLineComment = false;
+        out += "\n";
+      }
+      i += 1;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        out += " ";
+        i += 2;
+      } else {
+        if (ch === "\n") out += "\n";
+        i += 1;
+      }
+      continue;
+    }
+    if (inSingle || inDouble || inTemplate) {
+      out += ch;
+      if (ch === "\\") {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (inSingle && ch === "'") inSingle = false;
+      else if (inDouble && ch === '"') inDouble = false;
+      else if (inTemplate && ch === "`") inTemplate = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      inLineComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inBlockComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === "'") inSingle = true;
+    else if (ch === '"') inDouble = true;
+    else if (ch === "`") inTemplate = true;
+    out += ch;
+    i += 1;
+  }
+  if (inSingle || inDouble || inTemplate || inBlockComment) return null;
+  return out;
+}
+
+function skipBalancedBlock(code: string, startIndex: number, openChar: string, closeChar: string): number {
+  let depth = 0;
+  let i = startIndex;
+  let quote: string | null = null;
+  while (i < code.length) {
+    const ch = code[i]!;
+    if (quote !== null) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === openChar) depth += 1;
+    else if (ch === closeChar) {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+function skipQuotedSpecifierEnd(code: string, fromStartIdx: number): number {
+  let i = fromStartIdx;
+  while (i < code.length && /[ \t]/u.test(code[i]!)) i += 1;
+  if (!/^from\b/u.test(code.slice(i))) return -1;
+  i += "from".length;
+  while (i < code.length && /[ \t]/u.test(code[i]!)) i += 1;
+  const quote = code[i];
+  if (quote !== '"' && quote !== "'") return -1;
+  i += 1;
+  while (i < code.length) {
+    const ch = code[i]!;
+    if (ch === "\n" || ch === "\r") return -1;
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === quote) {
+      i += 1;
+      break;
+    }
+    i += 1;
+  }
+  while (i < code.length && /[ \t]/u.test(code[i]!)) i += 1;
+  if (code[i] === ";") return i + 1;
+  if (i >= code.length || code[i] === "\n" || code[i] === "\r") return i;
+  return -1;
+}
+
+function validateNamedSpecifierList(inner: string, requireTypeKeywordEach: boolean): boolean {
+  const trimmedInner = inner.trim();
+  if (trimmedInner === "") return !requireTypeKeywordEach;
+  const parts = trimmedInner.split(",");
+  for (let idx = 0; idx < parts.length; idx += 1) {
+    const item = parts[idx]!.trim();
+    if (item === "") {
+      if (idx === parts.length - 1) continue;
+      return false;
+    }
+    const matcher = requireTypeKeywordEach ? TYPE_SPECIFIER_ITEM_RE : PLAIN_SPECIFIER_ITEM_RE;
+    if (!matcher.test(item)) return false;
+  }
+  return true;
+}
+
+function skipTypeStatementTail(
+  code: string,
+  startIndex: number,
+  requirements: { readonly requireEquals?: boolean; readonly requireBrace?: boolean } = {},
+): number {
+  let braceDepth = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let angleDepth = 0;
+  let seenEquals = false;
+  let seenBrace = false;
+  let lineStart = startIndex;
+  let i = startIndex;
+  let quote: string | null = null;
+  while (i < code.length) {
+    const ch = code[i]!;
+    if (quote !== null) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth += 1;
+      seenBrace = true;
+    } else if (ch === "}") {
+      braceDepth -= 1;
+      if (braceDepth < 0) return -1;
+      if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+        const afterClose = code.slice(i + 1).replace(/^[ \t]+/u, "");
+        if (afterClose.startsWith(";")) {
+          const endIdx = code.indexOf(";", i + 1) + 1;
+          if (requirements.requireEquals && !seenEquals) return -1;
+          if (requirements.requireBrace && !seenBrace) return -1;
+          return endIdx;
+        }
+      }
+    } else if (ch === "(") parenDepth += 1;
+    else if (ch === ")") parenDepth = Math.max(0, parenDepth - 1);
+    else if (ch === "[") bracketDepth += 1;
+    else if (ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+    else if (ch === "<") angleDepth += 1;
+    else if (ch === ">" && code[i - 1] !== "=") angleDepth = Math.max(0, angleDepth - 1);
+    else if (ch === "=" && code[i + 1] !== ">" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+      seenEquals = true;
+    } else if (ch === ";" && braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+      if (requirements.requireEquals && !seenEquals) return -1;
+      if (requirements.requireBrace && !seenBrace) return -1;
+      return i + 1;
+    } else if (ch === "\n") {
+      if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0) {
+        const lineBefore = code.slice(lineStart, i).trim();
+        const lookahead = code.slice(i + 1).replace(/^[ \t]+/u, "");
+        const continues =
+          /(?:[=|&:?<,([]|=>|\b(?:extends|implements|keyof|typeof|readonly|infer|is|asserts))$/u.test(lineBefore) ||
+          /^(?:[|&?:{=]|=>|\b(?:extends|implements)\b)/u.test(lookahead);
+        if (!continues) {
+          if (requirements.requireEquals && !seenEquals) return -1;
+          if (requirements.requireBrace && !seenBrace) return -1;
+          return i + 1;
+        }
+      }
+      lineStart = i + 1;
+    }
+    i += 1;
+  }
+  if (braceDepth !== 0 || parenDepth !== 0 || bracketDepth !== 0) return -1;
+  if (requirements.requireEquals && !seenEquals) return -1;
+  if (requirements.requireBrace && !seenBrace) return -1;
+  return code.length;
+}
+
+export function isTypeOnlyTypeScriptSource(path: string, text: string): boolean {
+  if (!TYPESCRIPT_SOURCE.test(path)) return false;
+  const code = stripTsCommentsAndStrings(text);
+  if (code === null) return false;
+  let i = 0;
+  while (i < code.length) {
+    while (i < code.length && /[\s;]/u.test(code[i]!)) i += 1;
+    if (i >= code.length) return true;
+
+    const rest = code.slice(i);
+    if (/^export\b/u.test(rest)) {
+      const afterExport = rest.slice("export".length).trimStart();
+      if (/^type\b/u.test(afterExport)) {
+        const afterType = afterExport.slice("type".length);
+        const starMatch = /^\s*\*(?:\s+as\s+[A-Za-z_$][\w$]*)?/u.exec(afterType);
+        if (starMatch !== null) {
+          const offsetFromI = code.indexOf("type", i) + "type".length + starMatch[0].length;
+          const nextIdx = skipQuotedSpecifierEnd(code, offsetFromI);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        if (/^\s*\{/u.test(afterType)) {
+          const braceStart = code.indexOf("{", i);
+          const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+          if (braceEnd < 0) return false;
+          const inner = code.slice(braceStart + 1, braceEnd - 1);
+          if (!validateNamedSpecifierList(inner, false)) return false;
+          let tail = braceEnd;
+          while (tail < code.length && /[ \t]/u.test(code[tail]!)) tail += 1;
+          if (/^from\b/u.test(code.slice(tail))) {
+            const nextIdx = skipQuotedSpecifierEnd(code, tail);
+            if (nextIdx < 0) return false;
+            i = nextIdx;
+            continue;
+          }
+          if (code[tail] === ";") {
+            i = tail + 1;
+            continue;
+          }
+          if (tail >= code.length || code[tail] === "\n" || code[tail] === "\r") {
+            i = tail;
+            continue;
+          }
+          return false;
+        }
+        if (/^\s+(?!as\b)[A-Za-z_$]/u.test(afterType)) {
+          const nextIdx = skipTypeStatementTail(code, i, { requireEquals: true });
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        return false;
+      }
+      if (/^interface\b/u.test(afterExport)) {
+        if (!/^interface\s+[A-Za-z_$]/u.test(afterExport)) return false;
+        const nextIdx = skipTypeStatementTail(code, i, { requireBrace: true });
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      if (/^declare\b/u.test(afterExport)) {
+        if (!AMBIENT_DECLARE_FOLLOWER_RE.test(afterExport.slice("declare".length))) return false;
+        const nextIdx = skipTypeStatementTail(code, i);
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      if (afterExport.startsWith("{")) {
+        const braceStart = code.indexOf("{", i);
+        const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+        if (braceEnd < 0) return false;
+        const inner = code.slice(braceStart + 1, braceEnd - 1);
+        if (!validateNamedSpecifierList(inner, true)) return false;
+        let tail = braceEnd;
+        while (tail < code.length && /[ \t]/u.test(code[tail]!)) tail += 1;
+        if (/^from\b/u.test(code.slice(tail))) {
+          const nextIdx = skipQuotedSpecifierEnd(code, tail);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        if (code[tail] === ";") {
+          i = tail + 1;
+          continue;
+        }
+        if (tail >= code.length || code[tail] === "\n" || code[tail] === "\r") {
+          i = tail;
+          continue;
+        }
+        return false;
+      }
+      return false;
+    }
+
+    if (/^import\b/u.test(rest)) {
+      const afterImport = rest.slice("import".length).trimStart();
+      if (/^type\b/u.test(afterImport)) {
+        const afterType = afterImport.slice("type".length);
+        if (/^\s*(?:from\b|,)/u.test(afterType)) return false;
+        const starMatch = /^\s*\*\s+as\s+[A-Za-z_$][\w$]*/u.exec(afterType);
+        if (starMatch !== null) {
+          const offsetFromI = code.indexOf("type", i) + "type".length + starMatch[0].length;
+          const nextIdx = skipQuotedSpecifierEnd(code, offsetFromI);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        if (/^\s*\{/u.test(afterType)) {
+          const braceStart = code.indexOf("{", i);
+          const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+          if (braceEnd < 0) return false;
+          if (!validateNamedSpecifierList(code.slice(braceStart + 1, braceEnd - 1), false)) return false;
+          const nextIdx = skipQuotedSpecifierEnd(code, braceEnd);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        const defaultMatch = /^\s+(?!from\b)[A-Za-z_$][\w$]*/u.exec(afterType);
+        if (defaultMatch !== null) {
+          const offsetFromI = code.indexOf("type", i) + "type".length + defaultMatch[0].length;
+          const nextIdx = skipQuotedSpecifierEnd(code, offsetFromI);
+          if (nextIdx < 0) return false;
+          i = nextIdx;
+          continue;
+        }
+        return false;
+      }
+      if (afterImport.startsWith("{")) {
+        const braceStart = code.indexOf("{", i);
+        const braceEnd = skipBalancedBlock(code, braceStart, "{", "}");
+        if (braceEnd < 0) return false;
+        const inner = code.slice(braceStart + 1, braceEnd - 1);
+        if (inner.trim() === "" || !validateNamedSpecifierList(inner, true)) return false;
+        const nextIdx = skipQuotedSpecifierEnd(code, braceEnd);
+        if (nextIdx < 0) return false;
+        i = nextIdx;
+        continue;
+      }
+      return false;
+    }
+
+    if (/^interface\b/u.test(rest)) {
+      const afterKw = rest.slice("interface".length);
+      if (!/^\s+[A-Za-z_$]/u.test(afterKw)) return false;
+      const nextIdx = skipTypeStatementTail(code, i, { requireBrace: true });
+      if (nextIdx < 0) return false;
+      i = nextIdx;
+      continue;
+    }
+
+    if (/^type\b/u.test(rest)) {
+      const afterKw = rest.slice("type".length);
+      if (!/^\s+(?!as\b)[A-Za-z_$]/u.test(afterKw)) return false;
+      const nextIdx = skipTypeStatementTail(code, i, { requireEquals: true });
+      if (nextIdx < 0) return false;
+      i = nextIdx;
+      continue;
+    }
+
+    if (/^declare\b/u.test(rest)) {
+      const afterKw = rest.slice("declare".length);
+      if (!AMBIENT_DECLARE_FOLLOWER_RE.test(afterKw)) return false;
+      const nextIdx = skipTypeStatementTail(code, i);
+      if (nextIdx < 0) return false;
+      i = nextIdx;
+      continue;
+    }
+
+    return false;
+  }
+  return true;
+}
+
 function isChangedProductionSource(file: GitChangedFile): boolean {
   return (
     file.change_kind !== "deleted" &&
     file.line_semantics === "text" &&
     JS_TS_SOURCE.test(file.path) &&
     !TYPESCRIPT_DECLARATION_SOURCE.test(file.path) &&
+    !DOCS_SURFACE.test(file.path) &&
     !DEFAULT_JS_TEST_SURFACE.test(file.path) &&
     !isRunnerConfig(file.path)
   );
@@ -211,6 +612,7 @@ export function buildChangedLineExercise(
   sourceTaskId: string,
   branchPoints?: readonly LcovBranchPoint[],
   readSource?: ChangedSourceReader,
+  readUncoveredTypeCheck?: ChangedSourceReader,
 ): ExerciseV1 & BranchExercise {
   const pointsByPath = new Map<string, LcovLinePoint[]>();
   for (const point of coveragePoints) {
@@ -231,7 +633,12 @@ export function buildChangedLineExercise(
 
     const points = pointsByPath.get(file.path);
     if (points === undefined || points.length === 0) {
-      if (isChangedProductionSource(file)) records.push(...unresolvedRecords(file, sourceTaskId));
+      if (isChangedProductionSource(file)) {
+        const text = readUncoveredTypeCheck?.(file.path) ?? null;
+        if (text === null || !isTypeOnlyTypeScriptSource(file.path, text)) {
+          records.push(...unresolvedRecords(file, sourceTaskId));
+        }
+      }
       continue;
     }
 

@@ -551,24 +551,55 @@ function readGitHeadStateInternal(
   runGit: GitCommandRunner,
   includeDetached: boolean,
 ): GitHeadState {
-  // Native Git can answer three metadata questions in one process. Only an
-  // exact successful shape is accepted; the existing path classifies failures.
-  const batched = runGit(repositoryRoot, [
-    "rev-parse", "--is-inside-work-tree", "--is-shallow-repository", "--verify", "HEAD^{commit}",
-  ]);
-  if (batched.error === undefined && batched.status === 0) {
-    const lines = batched.stdout.split("\n");
-    const [inside, shallow, headSha, terminator] = lines;
-    if (
-      lines.length === 4 && terminator === "" && inside === "true" &&
-      (shallow === "true" || shallow === "false") &&
-      headSha !== undefined && FULL_GIT_OBJECT_ID.test(headSha)
-    ) {
-      return {
-        head_sha: headSha,
-        detached: resolveDetachedHead(includeDetached, repositoryRoot, runGit),
-        shallow: shallow === "true",
-      };
+  // Native Git can answer HEAD commit, shallow, and symbolic-ref questions in one process. Only an
+  // exact successful shape is accepted; the existing path classifies failures and unborn HEADs.
+  if (includeDetached && runGit === defaultGitCommandRunner) {
+    const batchedFull = runGit(repositoryRoot, [
+      "rev-parse",
+      "--is-inside-work-tree",
+      "--is-shallow-repository",
+      "HEAD^{commit}",
+      "--symbolic-full-name",
+      "HEAD",
+    ]);
+    if (batchedFull.error === undefined && batchedFull.status === 0) {
+      const lines = batchedFull.stdout.split("\n");
+      const [inside, shallow, headSha, symRef, terminator] = lines;
+      if (
+        lines.length === 5 &&
+        terminator === "" &&
+        inside === "true" &&
+        (shallow === "true" || shallow === "false") &&
+        headSha !== undefined &&
+        FULL_GIT_OBJECT_ID.test(headSha) &&
+        symRef !== undefined &&
+        (symRef === "HEAD" || (SYMBOLIC_HEAD_REF.test(symRef) && !symRef.includes("\r")))
+      ) {
+        return {
+          head_sha: headSha,
+          detached: symRef === "HEAD",
+          shallow: shallow === "true",
+        };
+      }
+    }
+  } else {
+    const batched = runGit(repositoryRoot, [
+      "rev-parse", "--is-inside-work-tree", "--is-shallow-repository", "--verify", "HEAD^{commit}",
+    ]);
+    if (batched.error === undefined && batched.status === 0) {
+      const lines = batched.stdout.split("\n");
+      const [inside, shallow, headSha, terminator] = lines;
+      if (
+        lines.length === 4 && terminator === "" && inside === "true" &&
+        (shallow === "true" || shallow === "false") &&
+        headSha !== undefined && FULL_GIT_OBJECT_ID.test(headSha)
+      ) {
+        return {
+          head_sha: headSha,
+          detached: resolveDetachedHead(includeDetached, repositoryRoot, runGit),
+          shallow: shallow === "true",
+        };
+      }
     }
   }
 
@@ -1386,8 +1417,12 @@ function readUntrackedOutput(repositoryRoot: string): Buffer {
   );
 }
 
-function collectTreeDigestV1(repositoryRoot: string): TreeDigestV1 {
-  const head = readGitHeadStateInternal(repositoryRoot, defaultGitCommandRunner, false).head_sha;
+function collectTreeDigestV1(
+  repositoryRoot: string,
+  includeFullHeadState = false,
+): { readonly tree: TreeDigestV1; readonly headState?: GitHeadState } {
+  const headState = readGitHeadStateInternal(repositoryRoot, defaultGitCommandRunner, includeFullHeadState);
+  const head = headState.head_sha;
   const index = readIndexEntries(repositoryRoot);
   const untrackedOutput = readUntrackedOutput(repositoryRoot);
   const attributes = inspectGitAttributesAndRefuseFilters(repositoryRoot, index, untrackedOutput);
@@ -1397,7 +1432,10 @@ function collectTreeDigestV1(repositoryRoot: string): TreeDigestV1 {
     : collectUnstagedEntries(pass, index, attributes, readGitCoreWorktreeConfig(repositoryRoot));
   const untracked = parseUntrackedEntries(pass, untrackedOutput);
 
-  return treeDigestV1FromState({ head, index, unstaged, untracked });
+  return {
+    tree: treeDigestV1FromState({ head, index, unstaged, untracked }),
+    ...(includeFullHeadState ? { headState } : {}),
+  };
 }
 
 function sameTreeDigestObservation(left: TreeDigestV1, right: TreeDigestV1): boolean {
@@ -1407,13 +1445,33 @@ function sameTreeDigestObservation(left: TreeDigestV1, right: TreeDigestV1): boo
     left.included_untracked_count === right.included_untracked_count;
 }
 
+export function readHeadAndTreeDigestV1(
+  repositoryRoot: string,
+  options: { readonly singlePass?: boolean } = {},
+): { readonly head: GitHeadState; readonly tree: TreeDigestV1 } {
+  const canonicalRoot = canonicalTreeDigestRepositoryRoot(repositoryRoot);
+  if (options.singlePass === true) {
+    const single = collectTreeDigestV1(canonicalRoot, true);
+    return { head: single.headState!, tree: single.tree };
+  }
+  const first = collectTreeDigestV1(canonicalRoot, true);
+  const second = collectTreeDigestV1(canonicalRoot, false);
+  if (!sameTreeDigestObservation(first.tree, second.tree)) {
+    throw new GitIdentityError(
+      "git_metadata_error",
+      "source changed during tree-digest collection; refusing a mixed-state digest",
+    );
+  }
+  return { head: first.headState!, tree: second.tree };
+}
+
 export function readTreeDigestV1(repositoryRoot: string): TreeDigestV1 {
   // Resolve the repository root once so a caller-provided symlink cannot retarget the Git cwd
   // between the two complete observations. Both observations enforce filter refusal and read
   // working-tree files directly via single-open descriptors without spawning Git worktree readers.
   const canonicalRoot = canonicalTreeDigestRepositoryRoot(repositoryRoot);
-  const first = collectTreeDigestV1(canonicalRoot);
-  const second = collectTreeDigestV1(canonicalRoot);
+  const first = collectTreeDigestV1(canonicalRoot, false).tree;
+  const second = collectTreeDigestV1(canonicalRoot, false).tree;
   if (!sameTreeDigestObservation(first, second)) {
     throw new GitIdentityError(
       "git_metadata_error",

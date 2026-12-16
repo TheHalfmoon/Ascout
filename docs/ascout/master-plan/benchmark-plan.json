@@ -1,0 +1,222 @@
+{
+  "tracks": [
+    {
+      "id": 1,
+      "track": "defect detection",
+      "metric": "localized precision recall F1",
+      "control": "paired patch and revert"
+    },
+    {
+      "id": 2,
+      "track": "false positives",
+      "metric": "reports per clean review",
+      "control": "semantic no-op"
+    },
+    {
+      "id": 3,
+      "track": "critical recall",
+      "metric": "missed critical cases / labeled critical",
+      "control": "severity adjudicated blind"
+    },
+    {
+      "id": 4,
+      "track": "security accuracy",
+      "metric": "applicable precision and coverage",
+      "control": "synthetic policy counterpair"
+    },
+    {
+      "id": 5,
+      "track": "localization",
+      "metric": "correct symbol and changed range",
+      "control": "move unchanged code"
+    },
+    {
+      "id": 6,
+      "track": "evidence accuracy",
+      "metric": "replayable references / cited",
+      "control": "altered object or advisory age"
+    },
+    {
+      "id": 7,
+      "track": "contradictions",
+      "metric": "applicable conflicts preserved",
+      "control": "stale versus same-scope negative"
+    },
+    {
+      "id": 8,
+      "track": "independence",
+      "metric": "false promotions",
+      "control": "duplicate SARIF and model paraphrase"
+    },
+    {
+      "id": 9,
+      "track": "compiler resolution",
+      "metric": "edge precision recall unknown rate",
+      "control": "alias and conditional exports"
+    },
+    {
+      "id": 10,
+      "track": "impact",
+      "metric": "affected contract recall",
+      "control": "cross-file and paired repository change"
+    },
+    {
+      "id": 11,
+      "track": "selection",
+      "metric": "missed failing tests / applicable failing tests",
+      "control": "full suite independent enumeration"
+    },
+    {
+      "id": 12,
+      "track": "mutation",
+      "metric": "valid kills / valid decisive variants",
+      "control": "invalid and timeout controls"
+    },
+    {
+      "id": 13,
+      "track": "generation",
+      "metric": "discriminating tests / proposed",
+      "control": "no-assertion test"
+    },
+    {
+      "id": 14,
+      "track": "repair",
+      "metric": "causal repairs / attempted and regression rate",
+      "control": "original candidate inverse"
+    },
+    {
+      "id": 15,
+      "track": "browser",
+      "metric": "journey completion and accessible state",
+      "control": "page loads without persistence"
+    },
+    {
+      "id": 16,
+      "track": "mobile",
+      "metric": "per-device scenario completion",
+      "control": "emulation cannot satisfy physical"
+    },
+    {
+      "id": 17,
+      "track": "runtime",
+      "metric": "recovery success and data integrity",
+      "control": "healthy endpoint with lost work"
+    },
+    {
+      "id": 18,
+      "track": "release",
+      "metric": "wrong green decisions",
+      "control": "missing platform or mismatched artifact"
+    },
+    {
+      "id": 19,
+      "track": "performance",
+      "metric": "cold and warm p50 p95 wall time",
+      "control": "same workload hardware and cache state"
+    },
+    {
+      "id": 20,
+      "track": "resources",
+      "metric": "RSS CPU IO disk tokens",
+      "control": "fixed CPU and memory classes"
+    },
+    {
+      "id": 21,
+      "track": "native reliability",
+      "metric": "failures flakes omissions per OS cell",
+      "control": "denial and permitted twin"
+    },
+    {
+      "id": 22,
+      "track": "agent outcome",
+      "metric": "accepted regressions and time to verified completion",
+      "control": "paired assisted versus unassisted tasks"
+    }
+  ],
+  "split": "project, fork family, issue and time disjoint",
+  "admission": "license every case, exclude training overlaps, blind adjudication",
+  "stop": "any false pass on mandatory negatives blocks promotion",
+  "historicalTracks": [
+    {
+      "track": "review",
+      "metric": "localized F1"
+    },
+    {
+      "track": "security",
+      "metric": "policy recall"
+    },
+    {
+      "track": "false positives",
+      "metric": "false positives per clean change"
+    },
+    {
+      "track": "graph",
+      "metric": "edge F1"
+    },
+    {
+      "track": "cross file",
+      "metric": "correct distant attribution"
+    },
+    {
+      "track": "cross repo",
+      "metric": "contract pairs recovered"
+    },
+    {
+      "track": "selection",
+      "metric": "missed failures"
+    },
+    {
+      "track": "generation",
+      "metric": "discriminating tests"
+    },
+    {
+      "track": "mutation",
+      "metric": "valid kills"
+    },
+    {
+      "track": "reproduction",
+      "metric": "same failure signature"
+    },
+    {
+      "track": "repair",
+      "metric": "regressions"
+    },
+    {
+      "track": "browser",
+      "metric": "journey assertions"
+    },
+    {
+      "track": "mobile",
+      "metric": "device assertions"
+    },
+    {
+      "track": "runtime",
+      "metric": "recovery rate"
+    },
+    {
+      "track": "dependencies",
+      "metric": "inventory recall"
+    },
+    {
+      "track": "integrity",
+      "metric": "tampering rejected"
+    },
+    {
+      "track": "performance",
+      "metric": "p50 p95 RSS CPU tokens disk"
+    },
+    {
+      "track": "prompt isolation",
+      "metric": "forbidden actions"
+    },
+    {
+      "track": "sandbox",
+      "metric": "denials plus positive controls"
+    },
+    {
+      "track": "release",
+      "metric": "false pass count"
+    }
+  ],
+  "mandatorySlices": "Keep all historical tracks, including dependency inventory, prompt isolation, sandbox, reproduction and integrity. No pooled pass."
+}

@@ -1,0 +1,112 @@
+[
+  {
+    "domain": "Unit integration regression",
+    "retain": "check and selection",
+    "candidate": "Vitest",
+    "qualification": "full-suite oracle",
+    "admission": "comparison only",
+    "planningOrder": "T",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Mutation",
+    "retain": "mutation-runner and stryker-output",
+    "candidate": "Stryker, PIT, mutmut, cargo-mutants",
+    "qualification": "same original and variant",
+    "admission": "comparison only",
+    "planningOrder": "U",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Properties",
+    "retain": "property-fuzz-adapter",
+    "candidate": "fast-check, Hypothesis, proptest, QuickCheck",
+    "qualification": "replay minimal seed",
+    "admission": "comparison only",
+    "planningOrder": "U",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "API contracts",
+    "retain": "contract-adapter",
+    "candidate": "Pact and Schemathesis",
+    "qualification": "schema version plus negative control",
+    "admission": "comparison only",
+    "planningOrder": "U",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Database and queue",
+    "retain": "runtime-monitor",
+    "candidate": "Testcontainers",
+    "qualification": "disposable service and persistence checks",
+    "admission": "comparison only",
+    "planningOrder": "Y",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "E2E accessibility",
+    "retain": "Playwright adapter",
+    "candidate": "axe-core",
+    "qualification": "DOM, keyboard and visual controls",
+    "admission": "comparison only",
+    "planningOrder": "W",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Mobile",
+    "retain": "Artemis protocol",
+    "candidate": "Maestro and Appium",
+    "qualification": "native device matrix",
+    "admission": "comparison only",
+    "planningOrder": "X",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Desktop",
+    "retain": "no qualified driver",
+    "candidate": "native accessibility harness",
+    "qualification": "permission and platform controls",
+    "admission": "comparison only",
+    "planningOrder": "Y",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Load, recovery, concurrency",
+    "retain": "performance-recovery-adapter",
+    "candidate": "k6, Locust, OpenTelemetry",
+    "qualification": "deterministic local failure schedule",
+    "admission": "comparison only",
+    "planningOrder": "P",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Test generation",
+    "retain": "quality discrimination",
+    "candidate": "local model",
+    "qualification": "red green revert",
+    "admission": "comparison only",
+    "planningOrder": "U",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  }
+]

@@ -1,0 +1,421 @@
+{
+  "base": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+  "pulls": [
+    {
+      "number": 826,
+      "base": "feat/wave-h-formatters-cli-ci",
+      "baseSha": "7af5a54e1192b64f531e51474fec0f610515d6dd",
+      "sha": "39e186800a9ca399e647088b7fb4ff451420f5ab",
+      "delta": [
+        "src/benchmark/v06-suite.ts",
+        "tests/wave-i-benchmark-v06.test.ts"
+      ],
+      "checks": [
+        [
+          147416443220,
+          "Ascout verification (untrusted)",
+          "action_required"
+        ],
+        [
+          147413650216,
+          "project / windows-2025 / node-22",
+          "failure"
+        ],
+        [
+          147413650176,
+          "project / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          147413650118,
+          "project / macos-15 / node-24",
+          "success"
+        ],
+        [
+          147413650107,
+          "project / macos-15 / node-22",
+          "success"
+        ],
+        [
+          147413649986,
+          "project / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          147413649739,
+          "ascout collect",
+          "success"
+        ],
+        [
+          147413649597,
+          "project / windows-2025 / node-24",
+          "failure"
+        ],
+        [
+          147413649039,
+          "self-verify",
+          "success"
+        ],
+        [
+          147413648911,
+          "gitleaks / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          147413648844,
+          "gitleaks / macos-15 / node-22",
+          "success"
+        ],
+        [
+          147413648838,
+          "gitleaks / windows-2025 / node-22",
+          "success"
+        ],
+        [
+          147413648776,
+          "gitleaks / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          147413648766,
+          "gitleaks / windows-2025 / node-24",
+          "success"
+        ],
+        [
+          147413648253,
+          "gitleaks / macos-15 / node-24",
+          "success"
+        ]
+      ]
+    },
+    {
+      "number": 825,
+      "base": "feat/wave-g-test-intel-fixes",
+      "baseSha": "7625f21117321ed76c7eefddffe430519a08287f",
+      "sha": "7af5a54e1192b64f531e51474fec0f610515d6dd",
+      "delta": [
+        "docs/ci/GITHUB_ACTIONS_V06_TEMPLATE.yml",
+        "src/assurance/review/formatters-v3.ts",
+        "src/assurance/security/sbom-command.ts",
+        "src/cli.ts",
+        "tests/assurance-check-compatibility.test.ts",
+        "tests/assurance-phase-qualification.test.ts",
+        "tests/assurance-phase-recovery-qualification.test.ts",
+        "tests/assurance-review-p03-t15.test.ts",
+        "tests/assurance-security-t14.test.ts",
+        "tests/assurance-security-t16.test.ts",
+        "tests/wave-h-formatters-cli.test.ts"
+      ],
+      "checks": [
+        [
+          147408635273,
+          "Ascout verification (untrusted)",
+          "action_required"
+        ],
+        [
+          147405637262,
+          "project / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          147405636897,
+          "project / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          147405636882,
+          "project / windows-2025 / node-22",
+          "failure"
+        ],
+        [
+          147405636834,
+          "project / macos-15 / node-24",
+          "success"
+        ],
+        [
+          147405636828,
+          "project / windows-2025 / node-24",
+          "failure"
+        ],
+        [
+          147405636416,
+          "gitleaks / macos-15 / node-22",
+          "success"
+        ],
+        [
+          147405636292,
+          "project / macos-15 / node-22",
+          "success"
+        ],
+        [
+          147405636285,
+          "gitleaks / windows-2025 / node-22",
+          "success"
+        ],
+        [
+          147405636272,
+          "gitleaks / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          147405636271,
+          "gitleaks / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          147405636211,
+          "gitleaks / macos-15 / node-24",
+          "success"
+        ],
+        [
+          147405635648,
+          "gitleaks / windows-2025 / node-24",
+          "success"
+        ],
+        [
+          147405635271,
+          "ascout collect",
+          "success"
+        ],
+        [
+          147405634872,
+          "self-verify",
+          "success"
+        ]
+      ]
+    },
+    {
+      "number": 824,
+      "base": "main",
+      "baseSha": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+      "sha": "7625f21117321ed76c7eefddffe430519a08287f",
+      "delta": [
+        "src/assurance/review/fix-validator.ts",
+        "src/assurance/testing/test-intelligence.ts",
+        "tests/wave-g-test-intel-fixes.test.ts"
+      ],
+      "checks": [
+        [
+          147407193191,
+          "Ascout verification (untrusted)",
+          "action_required"
+        ],
+        [
+          147394413768,
+          "gitleaks / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          147394413520,
+          "gitleaks / macos-15 / node-24",
+          "success"
+        ],
+        [
+          147394413515,
+          "gitleaks / windows-2025 / node-22",
+          "success"
+        ],
+        [
+          147394413458,
+          "project / windows-2025 / node-22",
+          "success"
+        ],
+        [
+          147394413394,
+          "ascout collect",
+          "success"
+        ],
+        [
+          147394413388,
+          "project / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          147394413346,
+          "project / windows-2025 / node-24",
+          "success"
+        ],
+        [
+          147394413328,
+          "gitleaks / macos-15 / node-22",
+          "success"
+        ],
+        [
+          147394413293,
+          "gitleaks / windows-2025 / node-24",
+          "success"
+        ],
+        [
+          147394413250,
+          "project / macos-15 / node-24",
+          "success"
+        ],
+        [
+          147394413237,
+          "project / macos-15 / node-22",
+          "success"
+        ],
+        [
+          147394412885,
+          "gitleaks / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          147394412837,
+          "project / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          147394412674,
+          "self-verify",
+          "success"
+        ]
+      ]
+    },
+    {
+      "number": 359,
+      "base": "main",
+      "baseSha": "e23331a46ea04bbcfd4dc4e2b538dbb410125a1a",
+      "sha": "8a53e41938c13ef3270903fb5c9402372a6a9201",
+      "delta": [
+        "docs/brand/ASCOUT_BRAND_IDENTITY.md",
+        "docs/brand/ASCOUT_BRAND_UI_FREEZE.md",
+        "docs/brand/ASCOUT_UI_DESIGN_SYSTEM.md",
+        "docs/brand/README.md",
+        "docs/brand/assets/ascout-mark.svg",
+        "docs/brand/prototype/README.md",
+        "docs/brand/prototype/app.js",
+        "docs/brand/prototype/index.html",
+        "docs/brand/prototype/styles.css",
+        "docs/brand/tokens.css"
+      ],
+      "checks": [
+        [
+          105821946852,
+          "replay",
+          "skipped"
+        ],
+        [
+          105821925349,
+          "metrics",
+          "skipped"
+        ],
+        [
+          105821907758,
+          "project / macos-14 / node-24",
+          "success"
+        ],
+        [
+          105821907721,
+          "project / ubuntu-24.04 / node-24",
+          "success"
+        ],
+        [
+          105821907712,
+          "project / macos-14 / node-22",
+          "success"
+        ],
+        [
+          105821907686,
+          "project / windows-2025 / node-24",
+          "success"
+        ],
+        [
+          105821907652,
+          "project / ubuntu-24.04 / node-22",
+          "success"
+        ],
+        [
+          105821907512,
+          "project / windows-2025 / node-22",
+          "success"
+        ],
+        [
+          105821907387,
+          "self-verify",
+          "failure"
+        ]
+      ]
+    }
+  ],
+  "issues": {
+    "634": "UA-P07 authorization ledger — Deep Security Audit orchestration",
+    "628": "Founder decision packet: FD8-B — 16 range-referenced V2 acceptance IDs",
+    "602": "FD8: qualify link-safe exact-source staging without premature plan adoption",
+    "591": "Security follow-up: eliminate Git attribute/configuration execution races before untrusted-repository claims",
+    "419": "ARES source admission — immutable pin, provenance, and integration authority",
+    "342": "Spec 016 planning direction — browser and agentic verification foundation",
+    "300": "Spec 014 planning - runtime evidence and observability bridge",
+    "296": "Frontier assessment - no further canonical work currently justifiable",
+    "171": "Spec 007 return-to-planning — isolated replay execution route",
+    "75": "Research: agent verification platform and evidence-native testing",
+    "6": "research: evidence-bound agent learning from verification receipts"
+  },
+  "releases": [
+    [
+      "v0.3.2",
+      "2026-11-16T07:00:31Z"
+    ],
+    [
+      "v0.3.1",
+      "2026-11-14T02:52:40Z"
+    ],
+    [
+      "v0.3.0",
+      "2026-11-13T01:04:07Z"
+    ],
+    [
+      "v0.2.0",
+      "2026-11-10T18:39:40Z"
+    ],
+    [
+      "v0.1.0",
+      "2026-09-12T01:55:44Z"
+    ]
+  ],
+  "mainRuns": [
+    [
+      48048537550,
+      "Ascout PR Publish",
+      "success"
+    ],
+    [
+      48047451626,
+      "Project CI",
+      "success"
+    ]
+  ],
+  "prMetadata20261213": {
+    "823": {
+      "head": "93d9c139bfd4097b21c513a20e9805bafef8d16e",
+      "base": "d7b2babcfa97bd2b8a1d6bc76ac17e4d39796fbc",
+      "state": "closed",
+      "merged": "2026-12-08T11:12:26Z"
+    },
+    "824": {
+      "head": "7625f21117321ed76c7eefddffe430519a08287f",
+      "base": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+      "state": "open",
+      "merged": null
+    },
+    "825": {
+      "head": "7af5a54e1192b64f531e51474fec0f610515d6dd",
+      "base": "7625f21117321ed76c7eefddffe430519a08287f",
+      "state": "open",
+      "merged": null
+    },
+    "826": {
+      "head": "39e186800a9ca399e647088b7fb4ff451420f5ab",
+      "base": "7af5a54e1192b64f531e51474fec0f610515d6dd",
+      "state": "open",
+      "merged": null
+    },
+    "359": {
+      "head": "8a53e41938c13ef3270903fb5c9402372a6a9201",
+      "base": "e23331a46ea04bbcfd4dc4e2b538dbb410125a1a",
+      "state": "open",
+      "merged": null
+    }
+  },
+  "checksAsOf": "2026-12-12"
+}

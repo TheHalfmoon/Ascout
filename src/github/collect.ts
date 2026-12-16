@@ -76,7 +76,8 @@ export function extractDeterministicReviewPrFindingsV1(
 export async function collectPrEvidenceV1(options: CollectOptionsV1): Promise<PrEvidenceV1> {
   const signal = options.signal ?? new AbortController().signal;
   refuseUnsupportedRepository(options.root);
-  let head = readGitHeadState(options.root).head_sha;
+  const baseHead = readGitHeadState(options.root).head_sha;
+  let head = baseHead;
   if (options.prHead !== undefined) {
     if (!worktreeMatchesCommitV1(options.root, options.prHead)) {
       throw new Error("the working tree does not hold exactly the pull request head's content");
@@ -86,7 +87,12 @@ export async function collectPrEvidenceV1(options: CollectOptionsV1): Promise<Pr
   const checks: PrCheckV1[] = [];
   const findings: PrFindingV1[] = [];
 
-  const review = await computeReviewV1(options.root, { signal });
+  const review = await computeReviewV1(
+    options.root,
+    options.prHead !== undefined && baseHead !== options.prHead
+      ? { base: baseHead, head: options.prHead, signal }
+      : { signal },
+  );
   if (review.kind === "error") {
     checks.push(errorCheck("review", review.message));
   } else {

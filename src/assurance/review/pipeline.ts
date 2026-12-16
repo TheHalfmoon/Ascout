@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { basename, extname } from "node:path";
 
 import {
@@ -39,6 +40,7 @@ import { classifyDiffScopeV1, type DiffClassificationResultV1 } from "./diff-cla
 import {
   verifyAndClusterFindingsV3,
   type CandidateFindingV3,
+  type FindingTaxonomyV1,
   type FindingVerificationStateV3,
   type LossAccountingEntryV3,
   type StructuredReviewFindingV3,
@@ -81,8 +83,11 @@ export interface CoordinatedReviewReportV3 {
   readonly context_slice: ReviewContextSliceV1 | null;
   readonly stages: readonly CoordinatedReviewStageV3[];
   readonly findings: readonly StructuredReviewFindingV3[];
+  readonly blocking_finding_ids?: readonly string[];
+  readonly non_blocking_observation_ids?: readonly string[];
   readonly loss_accounting: readonly LossAccountingEntryV3[];
   readonly state_counts: Readonly<Record<FindingVerificationStateV3, number>>;
+  readonly taxonomy_counts?: Readonly<Record<FindingTaxonomyV1, number>>;
   readonly outcome: "FINDINGS" | "COMPLETE" | "INCOMPLETE" | "SOURCE_DRIFT";
   readonly exit_code: 0 | 1 | 3 | 4;
   readonly limitations: readonly string[];
@@ -164,6 +169,37 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
   const taintCache = new Map<string, readonly { readonly rule_id: string; readonly line: number; readonly steps: readonly TaintStepV1[] }[]>();
   const candidates: CandidateFindingV3[] = detReport.findings.map((f) => {
     const isTaint = f.rule_id.startsWith("TAINT");
+    let hasDownstreamCallers = false;
+    let validationHint = f.validation_status;
+    let severity = f.severity;
+    if (f.rule_id === "REV006") {
+      const sym = /Previously exported symbol '([^']+)' was removed/u.exec(f.message)?.[1];
+      const normPath = f.path.replace(/\\/gu, "/");
+      if (sym !== undefined) {
+        const revDeps = input.repoGraph?.reverseDeps.get(normPath) ?? [];
+        for (const depPath of revDeps) {
+          const rec = input.repoGraph?.recordByPath.get(depPath);
+          if (rec?.imports.some((imp) => imp.names.includes(sym))) {
+            hasDownstreamCallers = true;
+            break;
+          }
+        }
+        if (!hasDownstreamCallers) {
+          const symEsc = sym.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+          const refRe = new RegExp(`\\b${symEsc}\\b`, "u");
+          for (const [otherPath, otherText] of fileContents.entries()) {
+            if (otherPath !== normPath && /import\b/u.test(otherText) && refRe.test(otherText)) {
+              hasDownstreamCallers = true;
+              break;
+            }
+          }
+        }
+      }
+      if (hasDownstreamCallers) {
+        validationHint = "VERIFIED";
+        severity = "high";
+      }
+    }
     let taintSteps: readonly TaintStepV1[] | undefined;
     if (isTaint) {
       const normPath = f.path.replace(/\\/gu, "/");
@@ -183,13 +219,14 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
       source_kind: isTaint ? "taint" : "deterministic",
       engine_id: ASCOUT_REVIEW_ENGINE_ID,
       rule_id: f.rule_id,
-      severity: f.severity,
-      validation_hint: f.validation_status,
+      severity,
+      validation_hint: validationHint,
       path: f.path,
       line: f.line,
       message: f.message,
       remediation: f.remediation,
       evidence_excerpt: f.evidence_excerpt,
+      ...(hasDownstreamCallers ? { has_downstream_callers: true } : {}),
       ...(taintSteps === undefined ? {} : { taint_steps: taintSteps }),
     };
   });
@@ -237,13 +274,15 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
     detail: `ingested=${stage4Count}.`,
   });
 
-  // Stage 5: Optional AI advisory candidates (strictly non-authoritative)
+  // Stage 5: Optional AI advisory candidates (strictly non-authoritative, shared-prompt lineage bound)
   const aiCount = input.aiCandidates?.length ?? 0;
+  const runPromptLineageId = `prompt:run:${createHash("sha256").update(`${input.snapshotStart.head_sha}\0${input.snapshotStart.tree_digest}`, "utf8").digest("hex").slice(0, 16)}`;
   for (const ai of input.aiCandidates ?? []) {
     candidates.push({
       ...ai,
       source_kind: "ai_advisory",
       validation_hint: "ADVISORY",
+      prompt_lineage_id: ai.prompt_lineage_id ?? runPromptLineageId,
     });
   }
   stages.push({
@@ -253,10 +292,15 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
     detail: `candidates=${aiCount}.`,
   });
 
-  // Stages 6–7: Verification state machine, clustering & calibration
+  // Stages 6–7: Verification state machine (with Order V lineage reducer), clustering & calibration
   const verified = verifyAndClusterFindingsV3(candidates, {
     fileContents,
     verifiedLockfilePaths,
+    enforceLineageOrderV: true,
+    lineageContext: {
+      head_sha: input.snapshotStart.head_sha,
+      tree_digest: input.snapshotStart.tree_digest,
+    },
     ...(blastRadius === undefined ? {} : { blastRadius }),
     ...(input.gitHistory === undefined ? {} : { gitHistory: input.gitHistory }),
   });
@@ -299,7 +343,14 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
     });
   }
 
-  const actionableCount = verified.state_counts.CONFIRMED + verified.state_counts.STRONGLY_SUPPORTED;
+  const actionableCount = verified.blocking_count;
+  const blockingFindingIds = verified.findings.filter((f) => f.blocking).map((f) => f.finding_id);
+  const nonBlockingObservationIds = verified.findings.filter((f) => !f.blocking).map((f) => f.finding_id);
+  const completeScopeCoverage =
+    (input.reviewInput.scope_kind === "commit" || input.reviewInput.scope_kind === "range") &&
+    detReport.unsupported_files.length === 0 &&
+    detReport.omitted_files.length === 0 &&
+    detReport.reviewed_files.length > 0;
   let outcome: CoordinatedReviewReportV3["outcome"];
   let exitCode: CoordinatedReviewReportV3["exit_code"];
   if (driftDetected) {
@@ -308,7 +359,7 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
   } else if (actionableCount > 0) {
     outcome = "FINDINGS";
     exitCode = 1;
-  } else if (snapshotEndVerified && detReport.outcome === "COMPLETE") {
+  } else if (snapshotEndVerified && (detReport.outcome === "COMPLETE" || completeScopeCoverage)) {
     outcome = "COMPLETE";
     exitCode = 0;
   } else {
@@ -328,8 +379,11 @@ export function runCoordinatedReviewPipelineV3(input: CoordinatedReviewInputV3):
     context_slice: contextSlice,
     stages,
     findings: verified.findings,
+    blocking_finding_ids: blockingFindingIds,
+    non_blocking_observation_ids: nonBlockingObservationIds,
     loss_accounting: verified.loss_accounting,
     state_counts: verified.state_counts,
+    taxonomy_counts: verified.taxonomy_counts,
     outcome,
     exit_code: exitCode,
     limitations,

@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -46,7 +46,23 @@ describe("E9 package install qualification", () => {
     const tarball = join(root, basename(packed[0]!.filename));
     expect(existsSync(tarball)).toBe(true);
 
-    const overrides = Object.fromEntries(RUNTIME_DEPENDENCIES.map((name) => [name, `file:${join(repositoryRoot, "node_modules", name).replaceAll("\\", "/")}`]));
+    const depsDir = join(root, "deps");
+    const depsStageDir = join(depsDir, "stage");
+    mkdirSync(depsStageDir, { recursive: true });
+    const overrides = Object.fromEntries(
+      RUNTIME_DEPENDENCIES.map((name) => {
+        const stagedDep = join(depsStageDir, name);
+        cpSync(join(repositoryRoot, "node_modules", name), stagedDep, { recursive: true, dereference: true });
+        const pkgPath = join(stagedDep, "package.json");
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
+        delete pkg.scripts;
+        writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+        const depPacked = JSON.parse(
+          npm(["pack", "--json", "--ignore-scripts", "--pack-destination", depsDir], stagedDep),
+        ) as { filename: string }[];
+        return [name, `file:${join(depsDir, basename(depPacked[0]!.filename)).replaceAll("\\", "/")}`];
+      }),
+    );
     writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "ascout-e9-consumer", version: "1.0.0", private: true, overrides }));
     npm(["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", `@thehalfmoon/ascout@file:${tarball.replaceAll("\\", "/")}`], consumer);
 

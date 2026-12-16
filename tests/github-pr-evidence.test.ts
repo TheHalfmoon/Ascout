@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -289,6 +289,39 @@ describe("PR range review: soft reset to the merge base, bundle names the PR hea
       writeFileSync(join(repo, "a.txt"), "tampered\n");
       await expect(collectPrEvidenceV1({ root: repo, gitleaksPath: null, runTests: false, prHead: prSha })).rejects.toThrow(/exactly the pull request head/u);
       await expect(collectPrEvidenceV1({ root: repo, gitleaksPath: null, runTests: false, prHead: baseSha })).rejects.toThrow(/exactly the pull request head/u);
+    } finally {
+      rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  }, 120_000);
+
+  it("reviews only the base..head PR diff cleanly and reaches COMPLETE for supported source changes", async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), "ascout-pr-complete-")));
+    const git = (...args: string[]) => {
+      const result = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+      expect(result.status, `git ${args.join(" ")}: ${result.stderr}`).toBe(0);
+      return result.stdout.trim();
+    };
+    try {
+      git("init", "-q");
+      git("config", "user.name", "t");
+      git("config", "user.email", "t@example.invalid");
+      git("config", "commit.gpgsign", "false");
+      mkdirSync(join(repo, "src"), { recursive: true });
+      writeFileSync(join(repo, "src/base.ts"), "export const baseVal = 1;\n");
+      git("add", ".");
+      git("commit", "-qm", "base-ts");
+      const baseSha = git("rev-parse", "HEAD");
+      writeFileSync(join(repo, "src/clean.ts"), "export function add(a: number, b: number): number {\n  return a + b;\n}\n");
+      git("add", ".");
+      git("commit", "-qm", "pr-ts");
+      const prSha = git("rev-parse", "HEAD");
+      git("reset", "-q", "--soft", baseSha);
+
+      const evidence = await collectPrEvidenceV1({ root: repo, gitleaksPath: null, runTests: false, prHead: prSha });
+      expect(evidence.head_sha).toBe(prSha);
+      const review = evidence.checks.find((check) => check.id === "review")!;
+      expect(review.state).toBe("COMPLETE");
+      expect(validatePrEvidenceV1(JSON.stringify(evidence)).ok).toBe(true);
     } finally {
       rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }

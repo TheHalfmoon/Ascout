@@ -40,6 +40,36 @@ export interface SecurityAuditFindingV1 {
   readonly remediation: string;
 }
 
+const NON_SECURITY_HASH_CONTEXT_RE =
+  /(?:checksum|etag|e_tag|cacheKey|cache_key|gitBlob|blobHash|contentHash|content_hash|fileHash|file_hash|uuid|usedforsecurity\s*=\s*False)/iu;
+const SECURITY_HASH_CONTEXT_RE =
+  /(?:password|passwd|passphrase|secret|token|auth|session|jwt|hmac|signature|credential|cred|apiKey|api_key|privateKey|secretKey|signToken)/iu;
+const CREDENTIAL_HASH_INPUT_RE = /(?:password|passwd|passphrase|secret|apiKey|api_key)/iu;
+const PY_FSTRING_INTERP_RE = /[fF](?:"""[\s\S]*?\{|'''[\s\S]*?\{|"[^"\n]*\{|'[^'\n]*\{)/u;
+
+function extractFirstCallArgSec(expr: string): string {
+  let quote: string | null = null;
+  let depth = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i]!;
+    if (quote !== null) {
+      if (ch === "\\" && i + 1 < expr.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+    else if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+    else if (ch === ")" || ch === "]" || ch === "}") {
+      if (depth === 0 && ch === ")") return expr.slice(0, i);
+      depth = Math.max(0, depth - 1);
+    } else if (ch === "," && depth === 0) return expr.slice(0, i);
+  }
+  return expr;
+}
+
 export const SECURITY_RULES_CATALOG_V1: readonly SecurityRuleDefinitionV1[] = [
   { rule_id: "SEC001", name: "Dynamic code execution", cwe: "CWE-94", severity: "high", summary: "Dynamic evaluation via eval(), new Function(), or Python exec()." },
   { rule_id: "SEC002", name: "Command injection sink", cwe: "CWE-78", severity: "high", summary: "Dynamic command passed to shell-invoking process API." },
@@ -457,7 +487,21 @@ function scanJsTsFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1[]
       });
     }
 
-    if ((/\bcreateHash\s*\(/u.test(code) && /\bcreateHash\s*\(\s*["']md5["']\s*\)/iu.test(raw)) || /\bcreateCipher\s*\(/u.test(code)) {
+    const hashCtxWindow = [rawLines[idx - 2] ?? "", rawLines[idx - 1] ?? "", raw, file.path].join(" ");
+    const isMd5Call = /\bcreateHash\s*\(/u.test(code) && /\bcreateHash\s*\(\s*["']md5["']\s*\)/iu.test(raw);
+    const isSha1Call = /\bcreateHash\s*\(/u.test(code) && /\bcreateHash\s*\(\s*["']sha1["']\s*\)/iu.test(raw);
+    const isCredHashInput =
+      /\bcreateHash\s*\(/u.test(code) &&
+      /\bcreateHash\s*\(\s*["'](?:md5|sha1|sha256)["']\s*\)\.update\s*\(\s*[A-Za-z_$][\w$.]*/iu.test(raw) &&
+      CREDENTIAL_HASH_INPUT_RE.test(raw);
+    if (
+      isMd5Call ||
+      /\bcreateCipher\s*\(/u.test(code) ||
+      (isSha1Call &&
+        !isCredHashInput &&
+        SECURITY_HASH_CONTEXT_RE.test(hashCtxWindow) &&
+        !NON_SECURITY_HASH_CONTEXT_RE.test(hashCtxWindow))
+    ) {
       pushFinding(out, {
         rule_id: "SEC007",
         cwe: "CWE-327",
@@ -466,7 +510,9 @@ function scanJsTsFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1[]
         category: "crypto_tls",
         path: file.path,
         line: lineNo,
-        message: "Weak cryptographic primitive (MD5 or deprecated createCipher) used.",
+        message: isSha1Call
+          ? "Weak cryptographic hash (SHA-1) used in security-sensitive context."
+          : "Weak cryptographic primitive (MD5 or deprecated createCipher) used.",
         excerpt: raw,
         remediation: "Use SHA-256/SHA-512 for digests and createCipheriv with authenticated encryption (AES-256-GCM).",
       });
@@ -538,7 +584,11 @@ function scanJsTsFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1[]
 
     if (
       /\bcreateHash\s*\(/u.test(code) &&
-      /\bcreateHash\s*\(\s*["'](?:md5|sha1|sha256)["']\s*\)\.update\s*\(\s*(?:password|passwd|passphrase)\b/iu.test(raw)
+      (/\bcreateHash\s*\(\s*["'](?:md5|sha1|sha256)["']\s*\)\.update\s*\(\s*(?:password|passwd|passphrase)\b/iu.test(raw) ||
+        (/\bcreateHash\s*\(\s*["'](?:md5|sha1)["']\s*\)/iu.test(raw) &&
+          /\bcreateHash\s*\([^)]*\)\.update\s*\(/u.test(raw) &&
+          CREDENTIAL_HASH_INPUT_RE.test([rawLines[idx - 1] ?? "", raw].join(" ")) &&
+          !NON_SECURITY_HASH_CONTEXT_RE.test([rawLines[idx - 2] ?? "", rawLines[idx - 1] ?? "", raw, file.path].join(" "))))
     ) {
       pushFinding(out, {
         rule_id: "SEC019",
@@ -548,7 +598,7 @@ function scanJsTsFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1[]
         category: "credential_storage",
         path: file.path,
         line: lineNo,
-        message: "Fast unkeyed digest used directly on password or passphrase input.",
+        message: "Fast unkeyed digest used directly on password, secret, or credential input.",
         excerpt: raw,
         remediation: "Use Argon2id, bcrypt, or scrypt with a unique random per-password salt.",
       });
@@ -643,7 +693,45 @@ function scanPythonFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1
       });
     }
 
-    if (/\bhashlib\.md5\s*\(/u.test(code) && !/\busedforsecurity\s*=\s*False\b/u.test(code)) {
+    const pyExecMatch = /\.\s*(?:execute|executemany|raw)\s*\((.+)/u.exec(raw);
+    if (
+      /\.\s*(?:execute|executemany|raw)\s*\(/u.test(code) &&
+      pyExecMatch !== null &&
+      /\b(?:SELECT|INSERT|UPDATE|DELETE)\b/iu.test(raw)
+    ) {
+      const firstSqlArg = extractFirstCallArgSec(pyExecMatch[1]!);
+      const isDynamicSql =
+        PY_FSTRING_INTERP_RE.test(firstSqlArg) ||
+        /\.format\s*\(/u.test(firstSqlArg) ||
+        /["']\s*%/u.test(firstSqlArg) ||
+        /(?:["']\s*\+|\+\s*["'])/u.test(firstSqlArg);
+      const hasBoundParams =
+        pyExecMatch[1]!.length > firstSqlArg.length && /^,\s*[[(]/u.test(pyExecMatch[1]!.slice(firstSqlArg.length));
+      if (isDynamicSql && !hasBoundParams) {
+        pushFinding(out, {
+          rule_id: "SEC003",
+          cwe: "CWE-89",
+          severity: "high",
+          confidence: "high",
+          category: "injection",
+          path: file.path,
+          line: lineNo,
+          message: "Python SQL query constructed via string interpolation or concatenation inside execute/executemany/raw call.",
+          excerpt: raw,
+          remediation: "Pass SQL parameters separately using DB-API placeholders (e.g. cur.execute(sql, (param,))).",
+        });
+      }
+    }
+
+    const pyHashCtx = [rawLines[idx - 2] ?? "", rawLines[idx - 1] ?? "", raw, file.path].join(" ");
+    const pyMd5 = /\bhashlib\.md5\s*\(/u.test(code) && !/\busedforsecurity\s*=\s*False\b/u.test(code);
+    const pySha1 =
+      /\bhashlib\.sha1\s*\(/u.test(code) &&
+      !/\busedforsecurity\s*=\s*False\b/u.test(code) &&
+      SECURITY_HASH_CONTEXT_RE.test(pyHashCtx) &&
+      !NON_SECURITY_HASH_CONTEXT_RE.test(pyHashCtx) &&
+      !/\bhashlib\.sha1\s*\([^)\n]*\b(?:password|passwd|passphrase|secret|api_?key)\b/iu.test(raw);
+    if (pyMd5 || pySha1) {
       pushFinding(out, {
         rule_id: "SEC007",
         cwe: "CWE-327",
@@ -652,7 +740,7 @@ function scanPythonFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1
         category: "crypto_tls",
         path: file.path,
         line: lineNo,
-        message: "Weak cryptographic hash hashlib.md5() detected.",
+        message: pySha1 ? "Weak cryptographic hash hashlib.sha1() detected in security-sensitive context." : "Weak cryptographic hash hashlib.md5() detected.",
         excerpt: raw,
         remediation: "Use hashlib.sha256() or stronger (or pass usedforsecurity=False for non-security checksums).",
       });
@@ -721,7 +809,11 @@ function scanPythonFile(file: ScannedSecurityFileV1, out: SecurityAuditFindingV1
       });
     }
 
-    if (/\bhashlib\.(?:md5|sha1|sha256)\s*\([^)\n]*\b(?:password|passwd|passphrase)\b/iu.test(code)) {
+    if (
+      /\bhashlib\.(?:md5|sha1|sha256)\s*\([^)\n]*\b(?:password|passwd|passphrase)\b/iu.test(code) ||
+      (/\bhashlib\.(?:md5|sha1)\s*\([^)\n]*(?:secret|token_secret|api_?key)\b/iu.test(code) &&
+        !NON_SECURITY_HASH_CONTEXT_RE.test([rawLines[idx - 1] ?? "", raw, file.path].join(" ")))
+    ) {
       pushFinding(out, {
         rule_id: "SEC019",
         cwe: "CWE-916",
@@ -773,7 +865,8 @@ function scanRustFile(
       /\bCommand::new\s*\(/u.test(code) &&
       /\bCommand::new\s*\(\s*"(?:sh|bash|cmd|powershell)"\s*\)/u.test(raw) &&
       /"(?:-c|\/[Cc])"/u.test(windowRaw) &&
-      /\bformat!\s*\(/u.test(windowCode)
+      (/\bformat!\s*\(/u.test(windowCode) ||
+        /"(?:-c|\/[Cc])"[\s\S]*?(?:\.arg\s*\(\s*(?!")[^)\s]|\s*,\s*(?!")[^\]\s])/u.test(windowRaw))
     ) {
       pushFinding(out, {
         rule_id: "SEC002",

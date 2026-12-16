@@ -126,9 +126,15 @@ import {
   runBenchmarkCommandV1,
   type BenchmarkCommandOptionsV1,
 } from "./benchmark/cli-command.js";
+import { runCoordinatedReviewCommandV3 } from "./assurance/review/exit-reconciler-v3.js";
+import {
+  parseSbomCliArgsV1,
+  runSbomCommandV1,
+  type SbomCommandOptionsV1,
+} from "./assurance/security/sbom-command.js";
 import { getTestProfilePolicyV1, type TestProfile } from "./assurance/test/profile-policy.js";
 
-const COMMANDS = ["init", "doctor", "check", "review", "test", "security", "browser", "runtime", "verify", "release", "serve", "benchmark", "evidence", "report", "mcp", "pr-evidence", "pr-publish", "pr-ai-review", "pr-ai-publish"] as const;
+const COMMANDS = ["init", "doctor", "check", "review", "test", "security", "sbom", "browser", "runtime", "verify", "release", "serve", "benchmark", "evidence", "report", "mcp", "pr-evidence", "pr-publish", "pr-ai-review", "pr-ai-publish"] as const;
 const ALLOW_CHANGED_COMMAND_SURFACE = "--allow-changed-command-surface";
 const CLEAN_ENV_FLAG = "--clean-env";
 const SANDBOX_FLAG = "--sandbox";
@@ -145,6 +151,7 @@ const FORMAT_FLAG = "--format";
 const PROFILE_FLAG = "--profile";
 const PLAN_FLAG = "--plan";
 const LOCAL_MODEL_FLAG = "--local-model";
+const COORDINATED_V3_FLAG = "--coordinated-v3";
 const EXPORT_TASK_FLAG = "--export-task";
 const INGEST_FLAG = "--ingest";
 const REMOTE_MODEL_FLAG = "--remote-model";
@@ -187,6 +194,7 @@ export interface CliInvocation {
   profile?: TestProfile;
   plan?: true;
   localModel?: true;
+  coordinatedV3?: true;
   exportTaskPath?: string;
   ingestPath?: string;
   remoteModel?: true;
@@ -206,6 +214,7 @@ export interface CliInvocation {
   releaseOptions?: ReleaseCommandOptionsV1;
   serveOptions?: ServeCommandOptionsV1;
   benchmarkOptions?: BenchmarkCommandOptionsV1;
+  sbomOptions?: SbomCommandOptionsV1;
   outPath?: string;
   maxFiles?: number;
   shard?: { readonly index: number; readonly total: number };
@@ -274,6 +283,7 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
   let profile: TestProfile | undefined;
   let plan = false;
   let localModel = false;
+  let coordinatedV3 = false;
   let exportTaskPath: string | undefined;
   let ingestPath: string | undefined;
   let remoteModel = false;
@@ -353,6 +363,17 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
         command: "report",
         allowChangedCommandSurface: false,
         reportOptions: parseReportArgsV1(rest),
+      };
+    } catch (error) {
+      throw new CliUsageError((error as Error).message);
+    }
+  }
+  if (commandToken === "sbom") {
+    try {
+      return {
+        command: "sbom",
+        allowChangedCommandSurface: false,
+        sbomOptions: parseSbomCliArgsV1(rest),
       };
     } catch (error) {
       throw new CliUsageError((error as Error).message);
@@ -573,6 +594,17 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
       continue;
     }
 
+    if (token === COORDINATED_V3_FLAG) {
+      if (commandToken !== "review") {
+        throw new CliUsageError(`${COORDINATED_V3_FLAG} is valid only with the review command.`);
+      }
+      if (coordinatedV3) {
+        throw new CliUsageError(`${COORDINATED_V3_FLAG} may be supplied only once.`);
+      }
+      coordinatedV3 = true;
+      continue;
+    }
+
     if (token === REMOTE_MODEL_FLAG || token === DRY_RUN_FLAG) {
       if (commandToken !== "review") {
         throw new CliUsageError(`${token} is valid only with the review command.`);
@@ -733,9 +765,12 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
     throw new CliUsageError(`${HEAD_FLAG} is valid only with ${BASE_FLAG}.`);
   }
   const hasExplicitScope = staged || commit !== undefined || base !== undefined;
-  const hasAltReviewMode = localModel || remoteModel || exportTaskPath !== undefined || ingestPath !== undefined;
-  if (hasExplicitScope && hasAltReviewMode) {
+  const hasAltReviewMode = remoteModel || exportTaskPath !== undefined || ingestPath !== undefined;
+  if (hasExplicitScope && (hasAltReviewMode || localModel)) {
     throw new CliUsageError(`${STAGED_FLAG}, ${COMMIT_FLAG}, and ${BASE_FLAG} apply to deterministic review only and can't be combined with model or delegated review flags.`);
+  }
+  if (coordinatedV3 && (hasAltReviewMode || localModel)) {
+    throw new CliUsageError(`${COORDINATED_V3_FLAG} cannot be combined with remote or delegated review flags.`);
   }
   if (dryRun && !remoteModel) {
     throw new CliUsageError(`${DRY_RUN_FLAG} is valid only with ${REMOTE_MODEL_FLAG}.`);
@@ -757,6 +792,7 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
     ...(profile === undefined ? {} : { profile }),
     ...(plan ? { plan: true as const } : {}),
     ...(localModel ? { localModel: true as const } : {}),
+    ...(coordinatedV3 ? { coordinatedV3: true as const } : {}),
     ...(exportTaskPath === undefined ? {} : { exportTaskPath }),
     ...(ingestPath === undefined ? {} : { ingestPath }),
     ...(remoteModel ? { remoteModel: true as const } : {}),
@@ -780,19 +816,20 @@ export function usageText(): string {
     `  ascout init [${AGENT_FLAG} <target|all>] [${HOOKS_FLAG}] [${CI_FLAG}]`,
     `  ascout doctor [${FORMAT_FLAG} json|terminal]`,
     `  ascout check [${ALLOW_CHANGED_COMMAND_SURFACE}] [${CLEAN_ENV_FLAG} | ${SANDBOX_FLAG}] [${PASS_ENV_FLAG} NAME]... [${FORMAT_FLAG} json|agent]`,
-    `  ascout review [${STAGED_FLAG} | ${COMMIT_FLAG} <ref> | ${BASE_FLAG} <ref> [${HEAD_FLAG} <ref>] | ${LOCAL_MODEL_FLAG} | ${REMOTE_MODEL_FLAG} [${DRY_RUN_FLAG}] | ${EXPORT_TASK_FLAG} <path> | ${INGEST_FLAG} <findings.json>] [${FORMAT_FLAG} json|terminal]`,
+    `  ascout review [${STAGED_FLAG} | ${COMMIT_FLAG} <ref> | ${BASE_FLAG} <ref> [${HEAD_FLAG} <ref>] | ${LOCAL_MODEL_FLAG} | ${REMOTE_MODEL_FLAG} [${DRY_RUN_FLAG}] | ${EXPORT_TASK_FLAG} <path> | ${INGEST_FLAG} <findings.json>] [${COORDINATED_V3_FLAG}] [${FORMAT_FLAG} json|terminal]`,
     `  ascout test [${PLAN_FLAG}] [${PROFILE_FLAG} quick|standard|deep|release] [${CLEAN_ENV_FLAG} | ${SANDBOX_FLAG}] [${PASS_ENV_FLAG} NAME]... [${FORMAT_FLAG} json|terminal]`,
     "  ascout pr-evidence [--skip-tests] [--pr-head <sha>] [--clean-env [--pass-env NAME]...]",
     "  ascout pr-publish <bundle>",
     "  ascout pr-ai-review",
     "  ascout pr-ai-publish <artifact>",
     `  ascout security [${FORMAT_FLAG} json|terminal|sarif] [${OUT_FLAG} <path>] [${MAX_FILES_FLAG} <n>] [${SHARD_FLAG} <i/n>]`,
+    `  ascout sbom [${FORMAT_FLAG} cyclonedx|json] [${OUT_FLAG} <path>]`,
     `  ascout browser [--config <path>] [--url <origin>] [--allow-remote-origin] [--record] [${FORMAT_FLAG} json|terminal]`,
     `  ascout runtime [--config <path>] [${ALLOW_CHANGED_COMMAND_SURFACE}] [${CLEAN_ENV_FLAG}] [${PASS_ENV_FLAG} NAME]... [--record] [${FORMAT_FLAG} json|terminal]`,
     `  ascout verify --claims <path> [--record] [${FORMAT_FLAG} json|terminal]`,
     `  ascout release [--require <domain>]... [--record] [${FORMAT_FLAG} json|terminal]`,
     "  ascout serve [--host 127.0.0.1] [--port <port>] [--allow-exec]",
-    `  ascout benchmark [--out <path>] [--record] [--format terminal|json|markdown]`,
+    `  ascout benchmark [--suite v05|v06] [--out <path>] [--record] [--format terminal|json|markdown]`,
     `  ascout evidence <list|show|verify|diff|export|import|prune|recover|record|attest|migrate> [options]`,
     `  ascout report [--id <id>] [${FORMAT_FLAG} terminal|json|markdown] [--out <path>]`,
     "  ascout mcp",
@@ -1283,6 +1320,22 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       // parseCliArgs admits only json|terminal for the review command,
       // so this narrowing reflects parser-guaranteed input.
       const reviewFormat = invocation.format as ReviewFormat | undefined;
+      if (invocation.coordinatedV3 === true) {
+        return await runCoordinatedReviewCommandV3(
+          process.cwd(),
+          {
+            ...(reviewFormat === undefined ? {} : { format: reviewFormat }),
+            ...(invocation.staged === true ? { staged: true } : {}),
+            ...(invocation.commit === undefined ? {} : { commit: invocation.commit }),
+            ...(invocation.base === undefined ? {} : { base: invocation.base }),
+            ...(invocation.head === undefined ? {} : { head: invocation.head }),
+          },
+          {
+            writeStdout: (text) => { process.stdout.write(text); },
+            writeStderr: (text) => { process.stderr.write(text); },
+          },
+        );
+      }
       if (invocation.exportTaskPath !== undefined) return runDelegatedExport(process.cwd(), invocation.exportTaskPath, reviewFormat);
       if (invocation.ingestPath !== undefined) return runDelegatedIngest(process.cwd(), invocation.ingestPath, reviewFormat);
       if (invocation.remoteModel === true) return await runRemoteReview(process.cwd(), invocation.dryRun === true, reviewFormat);
@@ -1314,6 +1367,12 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
     if (invocation.command === "report") {
       return runReportCommandV1(process.cwd(), invocation.reportOptions!, {
+        writeStdout: (text) => { process.stdout.write(text); },
+        writeStderr: (text) => { process.stderr.write(text); },
+      });
+    }
+    if (invocation.command === "sbom") {
+      return runSbomCommandV1(process.cwd(), invocation.sbomOptions!, {
         writeStdout: (text) => { process.stdout.write(text); },
         writeStderr: (text) => { process.stderr.write(text); },
       });

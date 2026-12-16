@@ -1,0 +1,90 @@
+[
+  {
+    "domain": "SAST and data flow",
+    "retain": "audit-rules + cfg-taint",
+    "candidate": "Sentrdel review / Semgrep / CodeQL under applicable terms",
+    "qualification": "pair supported and unsupported fixtures",
+    "admission": "comparison only",
+    "planningOrder": "S",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Identity, access, business logic, tenant scope",
+    "retain": "A06 evidence mapping",
+    "candidate": "Sentrdel review",
+    "qualification": "explicit policy, no inferred totality",
+    "admission": "comparison only",
+    "planningOrder": "S",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Configuration, IaC and workflows",
+    "retain": "workflow normalization",
+    "candidate": "Checkov / Scorecard",
+    "qualification": "pin schema and runner version",
+    "admission": "comparison only",
+    "planningOrder": "S",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Secrets",
+    "retain": "Gitleaks adapter",
+    "candidate": "pinned Gitleaks",
+    "qualification": "synthetic markers with no raw output",
+    "admission": "comparison only",
+    "planningOrder": "D",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Dependencies",
+    "retain": "supply-chain",
+    "candidate": "OSV-Scanner + Syft",
+    "qualification": "stale data stays incomplete",
+    "admission": "comparison only",
+    "planningOrder": "D",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Container inventory",
+    "retain": "external observations",
+    "candidate": "Trivy vs Grype",
+    "qualification": "match package IDs and missing layer controls",
+    "admission": "comparison only",
+    "planningOrder": "D",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Privacy, cryptography and API contracts",
+    "retain": "coverage accounting",
+    "candidate": "policy-specific review",
+    "qualification": "owner-defined predicate and redacted evidence",
+    "admission": "comparison only",
+    "planningOrder": "S",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  },
+  {
+    "domain": "Artifact integrity",
+    "retain": "provenance",
+    "candidate": "in-toto and Sigstore",
+    "qualification": "subject and signer separately checked",
+    "admission": "comparison only",
+    "planningOrder": "E",
+    "coverageObligation": "Declare required domain before evaluation. Preserve exact identity, rejected inputs, missing scope and reason. No automatic pass on absence.",
+    "evidence": "Future independent control and bounded result at the exact candidate",
+    "execution": "not authorized"
+  }
+]

@@ -1,0 +1,1292 @@
+[
+  {
+    "id": "G",
+    "objective": "Reconcile Wave G against main and retain the three-file delta",
+    "depends": [],
+    "estimateDays": 2,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "824",
+    "revision": "7625f21117321ed76c7eefddffe430519a08287f",
+    "files": [
+      "src/assurance/review/fix-validator.ts",
+      "src/assurance/testing/test-intelligence.ts",
+      "tests/wave-g-test-intel-fixes.test.ts"
+    ],
+    "preserve": "src/assurance/testing/test-intelligence.ts",
+    "copy": "reconcile full PR with tests via repository-state.json before adapting",
+    "steps": [
+      "Separate the three unique files from earlier wave commits",
+      "compare hunk and recheck outcomes",
+      "exercise absent and failed callbacks"
+    ],
+    "tests": "After authorization exercise callback omission, failure and success. No skipped verifier may confer independent acceptance. Require six native cells and outstanding action resolved.",
+    "security": "Callbacks cannot authorize a patch",
+    "performance": "No default invocation or extra processes",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record callback and status table. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/testing/test-intelligence.ts behavior.",
+    "evidence": "G/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "A",
+    "existing": "src/assurance/testing/test-intelligence.ts",
+    "gap": "Gated callbacks and skipped states need end-to-end proof",
+    "selectedSource": "Ascout 824",
+    "donorFiles": [
+      "src/assurance/review/fix-validator.ts",
+      "src/assurance/testing/test-intelligence.ts",
+      "tests/wave-g-test-intel-fixes.test.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/review/fix-validator.ts",
+      "src/assurance/testing/test-intelligence.ts"
+    ],
+    "alternatives": "G as library only",
+    "comparisonPins": [],
+    "completionRecord": "callback and status table",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-g-test-intel-fixes.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "H",
+    "objective": "Trace canonical output and atomic writer failure at line 281 before retargeting Wave H",
+    "depends": [
+      "G"
+    ],
+    "estimateDays": 3,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "825",
+    "revision": "7af5a54e1192b64f531e51474fec0f610515d6dd",
+    "files": [
+      "docs/ci/GITHUB_ACTIONS_V06_TEMPLATE.yml",
+      "src/assurance/review/formatters-v3.ts",
+      "src/assurance/security/sbom-command.ts",
+      "src/cli.ts",
+      "tests/assurance-check-compatibility.test.ts",
+      "tests/assurance-phase-qualification.test.ts",
+      "tests/assurance-phase-recovery-qualification.test.ts",
+      "tests/assurance-review-p03-t15.test.ts",
+      "tests/assurance-security-t14.test.ts",
+      "tests/assurance-security-t16.test.ts",
+      "tests/wave-h-formatters-cli.test.ts"
+    ],
+    "preserve": "src/assurance/security/sbom-command.ts",
+    "copy": "reconcile full PR with tests via repository-state.json before adapting",
+    "steps": [
+      "Retain eleven paths",
+      "record redacted phase and path relation",
+      "compare absolute and relative success with denial controls",
+      "review changed fixtures for weakened expectations"
+    ],
+    "tests": "Repeat absolute, relative, stdout and outside-root tests 10 times per Windows Node line. Zero wrong codes",
+    "security": "Preserve containment on write",
+    "performance": "One inventory traversal per invocation",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record per-cell path and writer matrix. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/security/sbom-command.ts behavior.",
+    "evidence": "H/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "A",
+    "existing": "src/assurance/security/sbom-command.ts",
+    "gap": "Absolute SBOM file writer returns 2 on historical Windows CI",
+    "selectedSource": "Ascout 825",
+    "donorFiles": [
+      "docs/ci/GITHUB_ACTIONS_V06_TEMPLATE.yml",
+      "src/assurance/review/formatters-v3.ts",
+      "src/assurance/security/sbom-command.ts",
+      "src/cli.ts",
+      "tests/assurance-check-compatibility.test.ts",
+      "tests/assurance-phase-qualification.test.ts",
+      "tests/assurance-phase-recovery-qualification.test.ts",
+      "tests/assurance-review-p03-t15.test.ts",
+      "tests/assurance-security-t14.test.ts",
+      "tests/assurance-security-t16.test.ts",
+      "tests/wave-h-formatters-cli.test.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/review/formatters-v3.ts",
+      "src/assurance/security/sbom-command.ts",
+      "src/cli.ts"
+    ],
+    "alternatives": "MCP SBOM only",
+    "comparisonPins": [],
+    "completionRecord": "per-cell path and writer matrix",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "G"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-h-formatters-cli.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "I",
+    "objective": "Retarget Wave I and expose an explicit v06 benchmark selector",
+    "depends": [
+      "H"
+    ],
+    "estimateDays": 2,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "826",
+    "revision": "39e186800a9ca399e647088b7fb4ff451420f5ab",
+    "files": [
+      "src/benchmark/v06-suite.ts",
+      "tests/wave-i-benchmark-v06.test.ts"
+    ],
+    "preserve": "src/benchmark/v06-suite.ts",
+    "copy": "reconcile full PR with tests via repository-state.json before adapting",
+    "steps": [
+      "Keep two files",
+      "compare labels and case IDs to v05",
+      "propose separately authorized selector with explicit version"
+    ],
+    "tests": "Both suites reachable. Match seeded case IDs to expected outcomes and record 200-file telemetry",
+    "security": "No v05 baseline overwrite",
+    "performance": "Budget setup and analysis separately at 200 files",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record case manifests and versioned report. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/benchmark/v06-suite.ts behavior.",
+    "evidence": "I/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "A",
+    "existing": "src/benchmark/v06-suite.ts",
+    "gap": "Suite exists without a new command route",
+    "selectedSource": "Ascout 826",
+    "donorFiles": [
+      "src/benchmark/v06-suite.ts",
+      "tests/wave-i-benchmark-v06.test.ts"
+    ],
+    "destinationModules": [
+      "src/benchmark/v06-suite.ts"
+    ],
+    "alternatives": "keep v05 only",
+    "comparisonPins": [],
+    "completionRecord": "case manifests and versioned report",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "H"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-i-benchmark-v06.test.ts",
+      "rtk npm run typecheck",
+      "rtk node dist/cli.js benchmark --format json"
+    ],
+    "commandLimit": "Benchmark command describes the current v0.5 control after an authorized build. A v0.6 selector remains unspecified and unavailable.",
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "Q",
+    "objective": "Reproduce native baseline failures on clean installations",
+    "depends": [],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/quality/release-command.ts"
+    ],
+    "preserve": "src/quality/release-command.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Classify last partial log",
+      "specify clean installs and environment inventory",
+      "replay each failing file before full unfiltered suite",
+      "compare denial controls"
+    ],
+    "tests": "Linux macOS Windows by Node 22 and 24. Record skipped and denied controls, install upgrade rollback and CLI exits",
+    "security": "Trusted fixtures only",
+    "performance": "One clean worker per OS and Node cell, no timing inference across cells",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record six native cell reports and skipped list. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/quality/release-command.ts behavior.",
+    "evidence": "Q/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "A",
+    "existing": "src/quality/release-command.ts",
+    "gap": "Six historical failure surfaces lack a complete rerun",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/quality/release-command.ts"
+    ],
+    "destinationModules": [
+      "src/quality/release-command.ts",
+      "src/assurance/containment/task-sandbox.ts",
+      "src/git.ts"
+    ],
+    "alternatives": "isolated OS baselines",
+    "comparisonPins": [],
+    "completionRecord": "six native cell reports and skipped list",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/serve-studio.test.ts tests/browser-cli-journeys.test.ts tests/git-tree-digest-hash-batch.test.ts tests/a07-cli-exit-native.test.ts tests/git-config-hostile.test.ts tests/assurance-security-gitleaks.test.ts",
+      "rtk npm test -- tests/sandbox-qualification-matrix.test.ts tests/claim-verify-and-release.test.ts",
+      "rtk npm run typecheck",
+      "rtk npm test"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "E",
+    "objective": "Bind observations and omissions by subject in a sidecar",
+    "depends": [],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/evidence/manifest.ts"
+    ],
+    "preserve": "src/evidence/manifest.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Define canonical typed keys",
+      "attach parent records by digest",
+      "preserve byte snapshots",
+      "challenge loss and cycle handling"
+    ],
+    "tests": "Replay drift, missing object, contradictory result and duplicate input. Zero changed frozen bytes",
+    "security": "No second verifier",
+    "performance": "Linear ancestry walk per unique node and edge with hard caps",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record golden bytes, role graph and omission report. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/evidence/manifest.ts behavior.",
+    "evidence": "E/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "B",
+    "existing": "src/evidence/manifest.ts",
+    "gap": "Current references lack independent ancestry and applicability contracts",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/evidence/manifest.ts"
+    ],
+    "destinationModules": [
+      "src/evidence/manifest.ts",
+      "src/assurance/verify/claim-verifier.ts",
+      "src/receipt/build.ts"
+    ],
+    "alternatives": "external attestation only",
+    "comparisonPins": [
+      "DSSE",
+      "VERCEL"
+    ],
+    "completionRecord": "golden bytes, role graph and omission report",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/evidence-cas.test.ts tests/evidence-provenance.test.ts tests/claim-verify-and-release.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "B",
+    "objective": "Freeze corpus splits before tuning",
+    "depends": [],
+    "estimateDays": 3,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/benchmark/suite.ts"
+    ],
+    "preserve": "src/benchmark/suite.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Freeze label rights and family groups",
+      "adjudicate clean versus defective pairs",
+      "reserve a sealed holdout",
+      "lock evaluation costs"
+    ],
+    "tests": "Double label 30 positive and 30 negative authorized changes. Resolve disagreements before scoring",
+    "security": "Exclude related patches across splits",
+    "performance": "Record CPU, memory and cost per applicable case",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record case register and blinded rubric. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/benchmark/suite.ts behavior.",
+    "evidence": "B/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "A",
+    "existing": "src/benchmark/suite.ts",
+    "gap": "No independent benchmark split or definition of comparative superiority",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/benchmark/suite.ts"
+    ],
+    "destinationModules": [
+      "src/benchmark/suite.ts"
+    ],
+    "alternatives": "ReviewBench and Defects4J under separate rights",
+    "comparisonPins": [],
+    "completionRecord": "case register and blinded rubric",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/benchmark-suite.test.ts tests/wave4-ascountbench-v05.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "P",
+    "objective": "Measure incremental invalidation against clean builds",
+    "depends": [
+      "B"
+    ],
+    "estimateDays": 3,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/intelligence/index-store.ts"
+    ],
+    "preserve": "src/intelligence/index-store.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Identify resolver reads and negative lookups",
+      "partition by tenant and environment",
+      "replay cold versus incremental invalidation",
+      "price native alternative"
+    ],
+    "tests": "Rename, config, generator and lockfile edits produce byte-equivalent sorted facts",
+    "security": "Partition by repository and trust",
+    "performance": "Bound memory by hardware profile and report p95 end to end",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record cold/warm traces and fact-set comparison. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/intelligence/index-store.ts behavior.",
+    "evidence": "P/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "B",
+    "existing": "src/intelligence/index-store.ts",
+    "gap": "Cache validity under non-file inputs is unknown",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/intelligence/index-store.ts"
+    ],
+    "destinationModules": [
+      "src/intelligence/index-store.ts",
+      "src/intelligence/graph-engine.ts"
+    ],
+    "alternatives": "Zoekt text candidates or no cache",
+    "comparisonPins": [],
+    "completionRecord": "cold/warm traces and fact-set comparison",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "B"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-b-repo-intelligence.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "R",
+    "objective": "Add optional compiler resolution with per-edge provenance",
+    "depends": [
+      "B",
+      "E"
+    ],
+    "estimateDays": 5,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/intelligence/graph-engine.ts"
+    ],
+    "preserve": "src/intelligence/graph-engine.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Freeze TS 6.0.3 semantics",
+      "map compiler occurrences",
+      "ingest official SCIP separately",
+      "compare with Syag candidates and unresolved edges"
+    ],
+    "tests": "Replay graph-probe and aliases, exports, cycles, generated and missing imports. Zero missed changed tests against full suite on holdout",
+    "security": "No executing project plugins",
+    "performance": "No more than 10% pilot indexing regression at matched scope",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record edge ledger with configuration witnesses. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/intelligence/graph-engine.ts behavior.",
+    "evidence": "R/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "B",
+    "existing": "src/intelligence/graph-engine.ts",
+    "gap": "Configured aliases can resolve to null",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/intelligence/graph-engine.ts"
+    ],
+    "destinationModules": [
+      "src/intelligence/graph-engine.ts",
+      "src/intelligence/parsers.ts",
+      "src/intelligence/types.ts",
+      "src/intelligence/index-store.ts"
+    ],
+    "alternatives": "language server or conservative discovery",
+    "comparisonPins": [
+      "TS6",
+      "SCIP",
+      "SYAG"
+    ],
+    "completionRecord": "edge ledger with configuration witnesses",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "B",
+      "E"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-b-repo-intelligence.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "V",
+    "objective": "Separate support rank from authority before connecting v3",
+    "depends": [
+      "B",
+      "E"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/review/verification-engine.ts"
+    ],
+    "preserve": "src/assurance/review/verification-engine.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Admit records by applicability",
+      "collapse common ancestry",
+      "adjudicate conflicts",
+      "relate stable instances",
+      "project six states"
+    ],
+    "tests": "Four finding-probe cases plus order permutations. Duplicate advisory stays unconfirmed and trusted conflict is visible",
+    "security": "Only deterministic predicates can refute",
+    "performance": "Bound ancestry graph and surface truncation",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record state and permutation matrix. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/review/verification-engine.ts behavior.",
+    "evidence": "V/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "B",
+    "existing": "src/assurance/review/verification-engine.ts",
+    "gap": "Engine plurality and hint ordering inflate authority",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/review/verification-engine.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/review/verification-engine.ts",
+      "src/assurance/review/pipeline.ts",
+      "src/assurance/review/independence-policy.ts"
+    ],
+    "alternatives": "retain V2 deterministic output",
+    "comparisonPins": [],
+    "completionRecord": "state and permutation matrix",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "B",
+      "E"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-e-review-pipeline-v3.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "A",
+    "objective": "Expose coordinated review behind explicit CLI opt-in",
+    "depends": [
+      "R",
+      "V"
+    ],
+    "estimateDays": 5,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/review/pipeline.ts"
+    ],
+    "preserve": "src/assurance/review/pipeline.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Share one scope snapshot",
+      "prepare graph context once",
+      "invoke opt-in advisory provider",
+      "reconcile deterministic results",
+      "seal fresh end identity",
+      "Derive A07 command status from execution and verification records. Do not forward diagnostic V3 exit_code."
+    ],
+    "tests": "Snapshot staged commit range and working-tree outputs. Missing context cannot return full success Cover the eight exit cases in PROOF.md including engine error over drift and supported-only evidence.",
+    "security": "No model permission escalation",
+    "performance": "8k pilot token limit within byte caps, report exclusions",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record CLI trace and unchanged default goldens. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/review/pipeline.ts behavior.",
+    "evidence": "A/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "C",
+    "existing": "src/assurance/review/pipeline.ts",
+    "gap": "No established product caller for coordinated V3",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/review/pipeline.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/review/pipeline.ts",
+      "src/cli.ts",
+      "src/assurance/review/ai-orchestrator.ts",
+      "src/assurance/review/context-capsule.ts"
+    ],
+    "alternatives": "reviewdog projection or OCR advice",
+    "comparisonPins": [
+      "OCR",
+      "OQ"
+    ],
+    "completionRecord": "CLI trace and unchanged default goldens",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "R",
+      "V"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-e-review-pipeline-v3.test.ts tests/wave-f-ai-orchestrator.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "M",
+    "objective": "Compare one local model to deterministic and retrieval arms",
+    "depends": [
+      "B",
+      "V"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/review/ai-orchestrator.ts"
+    ],
+    "preserve": "src/assurance/review/ai-orchestrator.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Pin runtime and weight permissions",
+      "compare five arms",
+      "reject malformed evidence",
+      "price incremental benefit"
+    ],
+    "tests": "Paired blind scoring with model IDs and licenses. Zero egress on offline arm and zero malformed promotions",
+    "security": "No customer training",
+    "performance": "One resident model, separate cold load and token accounting",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record paired scorecard and weight manifest. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/review/ai-orchestrator.ts behavior.",
+    "evidence": "M/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "C",
+    "existing": "src/assurance/review/ai-orchestrator.ts",
+    "gap": "Model benefit and independence unmeasured",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/review/ai-orchestrator.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/review/ai-orchestrator.ts",
+      "src/assurance/review/local-review-provider.ts"
+    ],
+    "alternatives": "deterministic only or optional local endpoint",
+    "comparisonPins": [],
+    "completionRecord": "paired scorecard and weight manifest",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "B",
+      "V"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-f-ai-orchestrator.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "S",
+    "objective": "Replay pinned coverage and finding envelopes offline",
+    "depends": [
+      "E"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/security/sentrdel-engine-adapter.ts"
+    ],
+    "preserve": "src/assurance/security/sentrdel-engine-adapter.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Import bounded static observations only",
+      "map opaque source IDs",
+      "compare unknown and partial scopes",
+      "separately consider native worker"
+    ],
+    "tests": "Golden native and normalized observations agree on supported partial denied and unknown states",
+    "security": "No donor policy control",
+    "performance": "Two fixture batches, no persistent daemon",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record coverage conservation and authority table. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/security/sentrdel-engine-adapter.ts behavior.",
+    "evidence": "S/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "C",
+    "existing": "src/assurance/security/sentrdel-engine-adapter.ts",
+    "gap": "External coverage loss during normalization not independently measured",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/security/sentrdel-engine-adapter.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/security/sentrdel-engine-adapter.ts",
+      "src/assurance/security/sentrdel-coverage-mapping.ts",
+      "src/assurance/security/sentrdel-evidence-normalization.ts"
+    ],
+    "alternatives": "Ascout audit alone",
+    "comparisonPins": [
+      "SENT"
+    ],
+    "completionRecord": "coverage conservation and authority table",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "E"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/assurance-security-t01.test.ts tests/assurance-security-t14.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "D",
+    "objective": "Join inventory, typed dependency usage and dated advisory evidence",
+    "depends": [
+      "E",
+      "R"
+    ],
+    "estimateDays": 5,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/security/supply-chain.ts"
+    ],
+    "preserve": "src/assurance/security/supply-chain.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Bind lock to artifact",
+      "separate reachability facets",
+      "evaluate advisory freshness",
+      "compare SBOM and license omissions"
+    ],
+    "tests": "Stale, missing, direct, transitive and unresolved cases separately asserted. No stale clean verdict",
+    "security": "Redacted secret evidence only",
+    "performance": "One pinned advisory snapshot shared per decision",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record component reconciliation and database provenance. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/security/supply-chain.ts behavior.",
+    "evidence": "D/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "C",
+    "existing": "src/assurance/security/supply-chain.ts",
+    "gap": "Installed packages and applicable risk can be conflated",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/security/supply-chain.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/security/supply-chain.ts",
+      "src/assurance/security/audit-rules.ts",
+      "src/evidence/provenance.ts"
+    ],
+    "alternatives": "Syft or Trivy inventory",
+    "comparisonPins": [
+      "OSV"
+    ],
+    "completionRecord": "component reconciliation and database provenance",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "S",
+      "R"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-d-supply-chain-adapters.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "T",
+    "objective": "Feed impact into existing widening policy",
+    "depends": [
+      "G",
+      "R"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/selection.ts"
+    ],
+    "preserve": "src/selection.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Compute conservative impact",
+      "record per-exclusion proofs",
+      "independently enumerate all applicable tests",
+      "suspend rule on missed failure"
+    ],
+    "tests": "Compare focused and full runs on every holdout. Any missed failure disables narrowing",
+    "security": "Budget exhaustion stays incomplete",
+    "performance": "Price full and selected runs including graph overhead",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record per-rule misses and widening ledger. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/selection.ts behavior.",
+    "evidence": "T/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "D",
+    "existing": "src/selection.ts",
+    "gap": "Selection depends on potentially incomplete graph",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/selection.ts"
+    ],
+    "destinationModules": [
+      "src/selection.ts",
+      "src/assurance/test/test-run-command.ts",
+      "src/intelligence/graph-engine.ts"
+    ],
+    "alternatives": "always run full suite",
+    "comparisonPins": [],
+    "completionRecord": "per-rule misses and widening ledger",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "G",
+      "R"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/conservative-selection-data.contract.test.ts tests/selection-account.contract.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "U",
+    "objective": "Connect discriminating changes to mutant outcomes",
+    "depends": [
+      "T"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/test/mutation-runner.ts"
+    ],
+    "preserve": "src/assurance/test/mutation-runner.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Select contract and boundary variants",
+      "keep mutant outcomes disjoint",
+      "replay minimized properties and API traces",
+      "identify untested requirements"
+    ],
+    "tests": "Use controlled broken and corrected variants. Exclude equivalent invalid and timed out from killed count",
+    "security": "Isolated copies and no edited user tests",
+    "performance": "Retain 20 default variants, report budget loss",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record per-variant outcomes and seeds. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/test/mutation-runner.ts behavior.",
+    "evidence": "U/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "D",
+    "existing": "src/assurance/test/mutation-runner.ts",
+    "gap": "A passing test may lack discriminating assertions",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/test/mutation-runner.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/test/mutation-runner.ts",
+      "src/quality/discrimination.ts",
+      "src/assurance/test/property-fuzz-adapter.ts",
+      "src/assurance/test/contract-adapter.ts"
+    ],
+    "alternatives": "PIT, mutmut or cargo-mutants",
+    "comparisonPins": [
+      "STRY"
+    ],
+    "completionRecord": "per-variant outcomes and seeds",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "T"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/assurance-test-mutation-adapter.test.ts tests/assurance-test-stryker-output.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "N",
+    "objective": "Import scoped acceptance IDs and file constraints",
+    "depends": [
+      "E"
+    ],
+    "estimateDays": 3,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/quality/obligation.ts"
+    ],
+    "preserve": "src/quality/obligation.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Read acceptance IDs and allowed paths",
+      "bind reachable witnesses",
+      "test omitted negative journey and unauthorized edits"
+    ],
+    "tests": "Omitted journey, changed contract and excess edit each remain visible",
+    "security": "Ignore external completion flags",
+    "performance": "One frozen map per accepted specification digest",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record requirement trace with residual gaps. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/quality/obligation.ts behavior.",
+    "evidence": "N/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "C",
+    "existing": "src/quality/obligation.ts",
+    "gap": "Declared success may omit intent or expand scope",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/quality/obligation.ts"
+    ],
+    "destinationModules": [
+      "src/quality/obligation.ts",
+      "src/quality/admission.ts"
+    ],
+    "alternatives": "native obligation files only",
+    "comparisonPins": [
+      "GRAIN",
+      "DIFF"
+    ],
+    "completionRecord": "requirement trace with residual gaps",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "E"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/quality-obligation.contract.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "F",
+    "objective": "Require reproduction before four-gate fix validation",
+    "depends": [
+      "U",
+      "V",
+      "N"
+    ],
+    "estimateDays": 5,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "824",
+    "revision": "7625f21117321ed76c7eefddffe430519a08287f",
+    "files": [
+      "src/assurance/review/fix-validator.ts"
+    ],
+    "preserve": "src/assurance/review/fix-validator.ts",
+    "copy": "Reuse only the G validator and its original tests after G reconciliation. Do not replay the entire G change.",
+    "steps": [
+      "Preserve four G gates",
+      "bind regression oracle independently",
+      "original, patch, revert controls",
+      "compare policy and test integrity",
+      "issue proposal only"
+    ],
+    "tests": "Original fails for intended reason, patch passes, revert fails again. Reject weakened tests and regressions",
+    "security": "Approval required to apply",
+    "performance": "One disposable candidate at a time, stop on missing control",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record three execution receipts and inverse patch digest. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/review/fix-validator.ts behavior.",
+    "evidence": "F/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "D",
+    "existing": "src/assurance/review/fix-validator.ts",
+    "gap": "Mechanical fix checks cannot establish causal resolution",
+    "selectedSource": "Ascout 824",
+    "donorFiles": [
+      "src/assurance/review/fix-validator.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/review/fix-validator.ts",
+      "src/quality/reproduction.ts",
+      "src/quality/discrimination.ts"
+    ],
+    "alternatives": "manual patch review",
+    "comparisonPins": [],
+    "completionRecord": "three execution receipts and inverse patch digest",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "U",
+      "V",
+      "N"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/wave-g-test-intel-fixes.test.ts tests/claim-verify-and-release.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "W",
+    "objective": "Qualify isolated browser journeys and evidence",
+    "depends": [
+      "E"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/browser/journey-runner.ts"
+    ],
+    "preserve": "src/browser/journey-runner.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Bind synthetic identity",
+      "require UI plus backend assertion",
+      "compare viewports, accessibility and recovery",
+      "redact traces"
+    ],
+    "tests": "Local success, invalid input, offline, recovery, accessibility and visual control with redacted traces",
+    "security": "Synthetic account only",
+    "performance": "Two viewports and a bounded recovery window",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record transition traces, negative controls and device details. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/browser/journey-runner.ts behavior.",
+    "evidence": "W/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "E",
+    "existing": "src/browser/journey-runner.ts",
+    "gap": "Browser control success can conceal a failed journey",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/browser/journey-runner.ts"
+    ],
+    "destinationModules": [
+      "src/browser/journey-runner.ts",
+      "src/browser/playwright-adapter.ts",
+      "src/browser/evidence.ts"
+    ],
+    "alternatives": "Selenium or Puppeteer adapters",
+    "comparisonPins": [
+      "PW"
+    ],
+    "completionRecord": "transition traces, negative controls and device details",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "E"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/browser-cli-journeys.test.ts tests/browser-evidence.contract.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "X",
+    "objective": "Validate a pinned emulator protocol before device expansion",
+    "depends": [
+      "E"
+    ],
+    "estimateDays": 6,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/assurance/engines/mobile-artemis/qualification.ts"
+    ],
+    "preserve": "src/assurance/engines/mobile-artemis/qualification.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Retain imported snapshot",
+      "compare protocol states offline",
+      "separate virtual and physical lifecycle runs by OS",
+      "enforce cleanup"
+    ],
+    "tests": "Replay lifecycle, rotation, denied permission, offline and crash. No physical claim from simulation",
+    "security": "No personal device by default",
+    "performance": "One disposable target at a time",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record device coverage ledger and permission audit. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/assurance/engines/mobile-artemis/qualification.ts behavior.",
+    "evidence": "X/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "E",
+    "existing": "src/assurance/engines/mobile-artemis/qualification.ts",
+    "gap": "Imported source provides no device qualification",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/assurance/engines/mobile-artemis/qualification.ts"
+    ],
+    "destinationModules": [
+      "src/assurance/engines/mobile-artemis/qualification.ts",
+      "src/assurance/engines/mobile-artemis/protocol.ts",
+      "src/assurance/engines/mobile-artemis/evidence.ts"
+    ],
+    "alternatives": "Maestro, Appium or native runners",
+    "comparisonPins": [
+      "ART"
+    ],
+    "completionRecord": "device coverage ledger and permission audit",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "W"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/assurance-mobile-artemis-a0.test.ts tests/assurance-mobile-artemis-a12.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "Y",
+    "objective": "Bind startup to owned shutdown and recovery",
+    "depends": [
+      "E"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/runtime/runtime-monitor.ts"
+    ],
+    "preserve": "src/runtime/runtime-monitor.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Bind process ownership",
+      "observe local write and recovery",
+      "exercise queue drain and shutdown",
+      "reject orphans"
+    ],
+    "tests": "Simulate local readiness, restart, queue drain and persistence. Verify no orphan",
+    "security": "Local processes only",
+    "performance": "Bound total samples, retention and shutdown time",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record process tree and persistence witnesses. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/runtime/runtime-monitor.ts behavior.",
+    "evidence": "Y/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "E",
+    "existing": "src/runtime/runtime-monitor.ts",
+    "gap": "Readiness alone misses failed business operations",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/runtime/runtime-monitor.ts"
+    ],
+    "destinationModules": [
+      "src/runtime/runtime-monitor.ts",
+      "src/runtime/cli-command.ts"
+    ],
+    "alternatives": "Montral observations and local OpenTelemetry",
+    "comparisonPins": [
+      "TOXI"
+    ],
+    "completionRecord": "process tree and persistence witnesses",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "E"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/runtime-monitor.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "C",
+    "objective": "Align read-only MCP CLI and host projections",
+    "depends": [
+      "E",
+      "V"
+    ],
+    "estimateDays": 4,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/mcp/read-tools.ts"
+    ],
+    "preserve": "src/mcp/read-tools.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Design shared report and source nonce",
+      "map CLI, MCP and host statuses",
+      "compare cross-agent omissions",
+      "separate publishing authority"
+    ],
+    "tests": "Same IDs across JSON MCP and SARIF. Stale head and skipped checks remain non-pass",
+    "security": "Separate fork collector from publisher",
+    "performance": "50 items per page, stream omissions before details",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record agent parity table and stale-head controls. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/mcp/read-tools.ts behavior.",
+    "evidence": "C/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "F",
+    "existing": "src/mcp/read-tools.ts",
+    "gap": "Agents can misread a plan or skip as completion",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/mcp/read-tools.ts"
+    ],
+    "destinationModules": [
+      "src/mcp/read-tools.ts",
+      "src/mcp/server.ts",
+      "src/integrations/scaffold.ts",
+      "src/github/publish.ts"
+    ],
+    "alternatives": "CLI JSON without host plugins",
+    "comparisonPins": [
+      "DOG"
+    ],
+    "completionRecord": "agent parity table and stale-head controls",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "E",
+      "V"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/mcp-server.test.ts tests/wave2-integrations-mcp-browser.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "J",
+    "objective": "Apply frozen identity to a local evidence drilldown",
+    "depends": [
+      "C"
+    ],
+    "estimateDays": 3,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/serve/studio-ui.ts"
+    ],
+    "preserve": "src/serve/studio-ui.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Reuse #359 visual tokens conditionally",
+      "show candidate obligations",
+      "pair evidence with contrary evidence",
+      "exercise keyboard and RTL flows"
+    ],
+    "tests": "Keyboard-only path from blocked requirement to evidence and next command in three actions",
+    "security": "Loopback read-only default",
+    "performance": "Three actions to inspect blocking witness, lazy artifact reads",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record keyboard, native assistive and RTL records. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/serve/studio-ui.ts behavior.",
+    "evidence": "J/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "F",
+    "existing": "src/serve/studio-ui.ts",
+    "gap": "No unified drilldown for conflicts and missing proof",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/serve/studio-ui.ts"
+    ],
+    "destinationModules": [
+      "src/serve/studio-ui.ts",
+      "src/serve/server.ts"
+    ],
+    "alternatives": "terminal and IDE projections",
+    "comparisonPins": [
+      "BRAND"
+    ],
+    "completionRecord": "keyboard, native assistive and RTL records",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "C"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/serve-studio.test.ts tests/wave3-studio-ui-e2e.test.ts",
+      "rtk npm run typecheck"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  },
+  {
+    "id": "Z",
+    "objective": "Reconcile all lanes into a candidate evidence manifest",
+    "depends": [
+      "I",
+      "Q",
+      "E"
+    ],
+    "estimateDays": 5,
+    "source": "TheHalfmoon/Ascout",
+    "ref": "main",
+    "revision": "f9b539c6449277fa6c25021cd7a94ae5bf093b88",
+    "files": [
+      "src/quality/release-command.ts"
+    ],
+    "preserve": "src/quality/release-command.ts",
+    "copy": "retain in place",
+    "steps": [
+      "Freeze required claims before results",
+      "bind build to installed candidate",
+      "collect native rollback evidence",
+      "reconcile every required deficit",
+      "reserve authorization"
+    ],
+    "tests": "Every required gate tied to candidate SHA. Optional absent capabilities excluded from claims. No publication",
+    "security": "Founder retains release and signing",
+    "performance": "No duplicate engine runs for identical authorized evidence",
+    "acceptance": "Satisfy tests, security and performance clauses or withhold capability. Record signed-subject verification report and founder decision reference. Require A09, exact-head CI, 100% V8 diff coverage. Command success alone is insufficient.",
+    "rollback": "Disable new route and revert isolated change after preserving evidence. Restore previous src/quality/release-command.ts behavior.",
+    "evidence": "Z/ head, tree digest, environment, fixtures, raw test reports, timings, omissions, reviewer and CI URLs",
+    "stage": "E",
+    "existing": "src/quality/release-command.ts",
+    "gap": "Release qualification requires a claim-specific closure",
+    "selectedSource": "Ascout main",
+    "donorFiles": [
+      "src/quality/release-command.ts"
+    ],
+    "destinationModules": [
+      "src/quality/release-command.ts",
+      "src/evidence/provenance.ts",
+      "src/assurance/verify/claim-verifier.ts"
+    ],
+    "alternatives": "narrower separately approved candidate",
+    "comparisonPins": [],
+    "completionRecord": "signed-subject verification report and founder decision reference",
+    "closure": "Same revision lockfile, package and tsconfig, entire transitive local imports and associated fixtures. No new runtime dependency. Optional data only via linked ledger entries.",
+    "priorDependencies": [
+      "I",
+      "Q",
+      "P",
+      "A",
+      "M",
+      "D",
+      "F",
+      "X",
+      "Y",
+      "J"
+    ],
+    "authorization": "HOLD until separate founder authorization",
+    "futureCommands": [
+      "rtk npm test -- tests/claim-verify-and-release.test.ts",
+      "rtk npm run typecheck",
+      "rtk npm run build",
+      "rtk npm test",
+      "rtk node dist/cli.js release"
+    ],
+    "futureCommandsStatus": "Proposed only. Use exact candidate after approved setup. Existing test names are starting points, not proof that future cases exist."
+  }
+]

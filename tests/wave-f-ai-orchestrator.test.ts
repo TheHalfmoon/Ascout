@@ -513,8 +513,10 @@ describe("Wave F: Local-First Multi-Engine AI Orchestrator", () => {
         aiCandidates: aiRes.candidates,
       });
 
+      // Order V lineage: multiple opinion-only AI models sharing a prompt cannot self-promote to STRONGLY_SUPPORTED
       const validationFinding = pipe.findings.find((f) => f.rule_id === "AI-VALIDATION")!;
-      expect(validationFinding.verification_state).toBe("STRONGLY_SUPPORTED");
+      expect(validationFinding.verification_state).toBe("UNCONFIRMED");
+      expect(validationFinding.independent_non_opinion_roots).toEqual([]);
       expect(validationFinding.corroborating_engines).toEqual(["cli-ok", "ollama:qwen", "openai:local"]);
 
       const taintFinding = pipe.findings.find((f) => f.rule_id === "TAINT001")!;

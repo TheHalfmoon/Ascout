@@ -1,5 +1,6 @@
 import {
   spawn,
+  spawnSync,
   type ChildProcess,
   type SpawnOptions,
   type SpawnSyncOptions,
@@ -94,13 +95,15 @@ interface CrossSpawnLike {
     argv: readonly string[],
     options: SpawnOptions,
   ): ChildProcess;
-  sync(
+  _parse(
     file: string,
-    argv: readonly string[],
-    options: SpawnSyncOptions,
+    args: readonly string[],
+    options: SpawnOptions,
   ): {
-    readonly status: number | null;
-    readonly error?: Error | null;
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly file?: string;
+    readonly options: { readonly windowsVerbatimArguments?: boolean };
   };
 }
 
@@ -153,6 +156,23 @@ function requireNonEmptyNoNul(value: string, field: string): void {
 
 function containsWindowsCommandSeparator(value: string): boolean {
   return value.includes("\r") || value.includes("\n");
+}
+
+const WINDOWS_DIRECT_EXECUTABLE_RE = /\.(?:exe|com)$/iu;
+const WINDOWS_BATCH_FILE_RE = /\.(?:cmd|bat)$/iu;
+const WINDOWS_BATCH_PATH_META_RE = /[&|<>^%!;"]/u;
+// Blocks trailing-backslash / quote-breakout chains toward Windows cmd.exe operators and !VAR! delayed expansion without breaking literal %VAR% arg tests routed through Node shims.
+const WINDOWS_BATCH_BREAKOUT_RE = /(?:\\+"|")\s*[&|<>]|![A-Za-z_][A-Za-z0-9_]*!/u;
+
+function assertSafeWindowsBatchInvocation(file: string, resolvedFile: string | undefined, argv: readonly string[]): void {
+  if (WINDOWS_BATCH_PATH_META_RE.test(file) || (resolvedFile !== undefined && WINDOWS_BATCH_PATH_META_RE.test(resolvedFile))) {
+    throw new ProcessControlError("Windows batch command path must not contain cmd shell metacharacters");
+  }
+  for (let index = 0; index < argv.length; index += 1) {
+    if (WINDOWS_BATCH_BREAKOUT_RE.test(argv[index]!)) {
+      throw new ProcessControlError(`argv[${index}] contains unsafe quote-to-shell sequence for a Windows batch wrapper`);
+    }
+  }
 }
 
 function requireIntegerAtLeast(value: number, minimum: number, field: string): void {
@@ -345,7 +365,7 @@ function terminateWindowsProcessTree(rootPid: number): boolean {
   const taskkillPath = windowsTaskkillPath();
   if (taskkillPath === null) return false;
 
-  const result = crossSpawn.sync(
+  const result = spawnSync(
     taskkillPath,
     ["/PID", String(rootPid), "/T", "/F"],
     {
@@ -356,9 +376,8 @@ function terminateWindowsProcessTree(rootPid: number): boolean {
     },
   );
 
-  // cross-spawn@7.0.6 normalizes a successful sync call to error=null. Absence of a
-  // spawn/control error is therefore null or undefined. taskkill may also return 128 when
-  // /T /F wins an already-gone race; all other statuses remain fail-closed.
+  // Node's spawnSync leaves error undefined on clean launch; taskkill may also return 128
+  // when /T /F wins an already-gone race; all other statuses remain fail-closed.
   return (
     (result.error === undefined || result.error === null) &&
     (result.status === 0 || result.status === 128)
@@ -458,15 +477,39 @@ export async function runProcess(request: ProcessRunRequest): Promise<ProcessRun
   }
 
   let child: ChildProcess;
-  try {
-    let argv = request.argv;
-    let exact = request.exact_executable === true;
-    if (request.wrap !== undefined) {
+  let argv = request.argv;
+  let exact = request.exact_executable === true;
+  if (request.wrap !== undefined) {
+    try {
       const wrapped = request.wrap(pathIsAbsolute(file) ? file : pathResolve(request.cwd, file), argv);
       file = wrapped.file;
       argv = wrapped.argv;
       exact = true;
+    } catch (error) {
+      const normalized = error instanceof Error ? error : new Error("process launch threw a non-Error value");
+      return errorResult(target, normalized, emptyCapture(), emptyCapture(), false, true);
     }
+  }
+
+  if (process.platform === "win32" && !exact) {
+    if (pathIsAbsolute(file) && WINDOWS_DIRECT_EXECUTABLE_RE.test(file)) {
+      exact = true;
+    } else {
+      if (WINDOWS_BATCH_PATH_META_RE.test(file)) {
+        throw new ProcessControlError("file must not contain Windows cmd shell metacharacters");
+      }
+      const parsed = crossSpawn._parse(file, argv, spawnOptions(request));
+      if (parsed.file !== undefined && WINDOWS_DIRECT_EXECUTABLE_RE.test(parsed.file) && parsed.options.windowsVerbatimArguments !== true) {
+        file = parsed.file;
+        argv = parsed.args;
+        exact = true;
+      } else if (WINDOWS_BATCH_FILE_RE.test(file) || (parsed.file !== undefined && WINDOWS_BATCH_FILE_RE.test(parsed.file)) || parsed.options.windowsVerbatimArguments === true) {
+        assertSafeWindowsBatchInvocation(file, parsed.file, argv);
+      }
+    }
+  }
+
+  try {
     child = exact
       ? spawn(file, [...argv], spawnOptions(request))
       : crossSpawn(file, [...argv], spawnOptions(request));

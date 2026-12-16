@@ -1,0 +1,226 @@
+[
+  [
+    "Alibaba Open Code Review github",
+    "https://github.com/alibaba/open-code-review/"
+  ],
+  [
+    "OpenQodex github",
+    "https://github.com/openqodex/openqodex/"
+  ],
+  [
+    "Google Mantis code security github",
+    "https://github.com/google/mantis/"
+  ],
+  [
+    "Arm Metis github",
+    "https://github.com/arm/metis/"
+  ],
+  [
+    "Google EGM github",
+    "https://github.com/google/elephant-goldfish-model/"
+  ],
+  [
+    "OpenWorker agent github",
+    "https://github.com/andrewyng/openworker/"
+  ],
+  [
+    "pstack agent development github",
+    "https://github.com/cursor/plugins/blob/main/pstack/README.md"
+  ],
+  [
+    "ReviewBench CodeRabbit",
+    "https://github.com/review-bench/ReviewBench"
+  ],
+  [
+    "SecPRBench",
+    "https://github.com/secprbench/secprbench"
+  ],
+  [
+    "SecCodeBench",
+    "https://github.com/alibaba/sec-code-bench"
+  ],
+  [
+    "OpenSSF CVE benchmark",
+    "https://github.com/ossf-cve-benchmark/ossf-cve-benchmark"
+  ],
+  [
+    "Claude Code Review",
+    "https://code.claude.com/docs/en/code-review"
+  ],
+  [
+    "CodeRabbit",
+    "https://docs.coderabbit.ai/"
+  ],
+  [
+    "Greptile",
+    "https://www.greptile.com/docs/code-review/key-features"
+  ],
+  [
+    "Qodo review",
+    "https://docs.qodo.ai/"
+  ],
+  [
+    "cubic code review",
+    "https://docs.cubic.dev/ai-review/introduction"
+  ],
+  [
+    "Cursor Bugbot",
+    "https://grok.com/help/ai-features/bugbot"
+  ],
+  [
+    "Codex code review",
+    "https://learn.chatgpt.com/docs/third-party/github"
+  ],
+  [
+    "GitHub Copilot code review",
+    "https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review"
+  ],
+  [
+    "Claude Code Security",
+    "https://code.claude.com/docs/en/claude-security"
+  ],
+  [
+    "Codex Security",
+    "https://github.com/openai/codex-security/"
+  ],
+  [
+    "Snyk Code",
+    "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code"
+  ],
+  [
+    "Semgrep code",
+    "https://docs.semgrep.dev/semgrep-code/overview"
+  ],
+  [
+    "SonarQube pull request",
+    "https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/pull-request-analysis"
+  ],
+  [
+    "GitHub CodeQL",
+    "https://github.com/github/codeql"
+  ],
+  [
+    "Endor Labs reachability",
+    "https://docs.endorlabs.com/scan/sca/reachability-analysis"
+  ],
+  [
+    "Kodus AI",
+    "http://www.github.com/kodustech/kodus-ai"
+  ],
+  [
+    "Diffblue Cover",
+    "https://cover-docs.diffblue.com/"
+  ],
+  [
+    "Playwright trace viewer",
+    "https://playwright.dev/docs/trace-viewer"
+  ],
+  [
+    "Maestro mobile testing",
+    "https://github.com/mobile-dev-inc/Maestro"
+  ],
+  [
+    "Cursor Bugbot",
+    "https://cursor.com/blog/building-bugbot"
+  ],
+  [
+    "Graphite",
+    "https://graphite.com/docs/ai-reviews"
+  ],
+  [
+    "Checkmarx One",
+    "https://docs.checkmarx.com/en/34965-324470-sast-scanner.html"
+  ],
+  [
+    "Veracode",
+    "https://docs.veracode.com/r/Pipeline_Scan"
+  ],
+  [
+    "DeepSource",
+    "https://docs.deepsource.com/docs/product/full-codebase-review"
+  ],
+  [
+    "Codacy",
+    "https://docs.codacy.com/repositories-configure/adjusting-quality-gates/"
+  ],
+  [
+    "Sentry",
+    "https://docs.sentry.io/product/releases/health/"
+  ],
+  [
+    "BrowserStack",
+    "https://www.browserstack.com/docs/app-live"
+  ],
+  [
+    "Checkly",
+    "https://www.checklyhq.com/docs/detect/synthetic-monitoring/browser-checks/playwright-support/"
+  ],
+  [
+    "Trivy",
+    "https://trivy.dev/docs/latest/target/sbom/"
+  ],
+  [
+    "Launchable",
+    "https://help.launchableinc.com/features/predictive-test-selection/faq/"
+  ],
+  [
+    "Pact Broker",
+    "https://docs.pact.io/pact_broker/can_i_deploy"
+  ],
+  [
+    "Chromatic",
+    "https://docs.chromatic.com/docs/visual/"
+  ],
+  [
+    "PR-Agent",
+    "https://github.com/The-PR-Agent/pr-agent"
+  ],
+  [
+    "Alibaba OCR",
+    "https://github.com/alibaba/open-code-review"
+  ],
+  [
+    "Joern",
+    "https://github.com/joernio/joern"
+  ],
+  [
+    "Stryker",
+    "https://github.com/stryker-mutator/stryker-js"
+  ],
+  [
+    "reviewdog",
+    "https://github.com/reviewdog/reviewdog"
+  ],
+  [
+    "TS resolution",
+    "https://www.typescriptlang.org/docs/handbook/modules/reference"
+  ],
+  [
+    "Verified",
+    "https://openai.com/index/introducing-swe-bench-verified/"
+  ],
+  [
+    "Apple UI",
+    "https://developer.apple.com/documentation/xcuiautomation"
+  ],
+  [
+    "Android",
+    "https://developer.android.com/training/testing/instrumented-tests"
+  ],
+  [
+    "SLSA",
+    "https://slsa.dev/spec/v1.2/verifying-artifacts"
+  ],
+  [
+    "OpenTelemetry",
+    "https://opentelemetry.io/docs/specs/semconv/system/process-metrics/"
+  ],
+  [
+    "Playwright a11y",
+    "https://playwright.dev/docs/accessibility-testing"
+  ],
+  [
+    "Merge queue",
+    "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue"
+  ]
+]

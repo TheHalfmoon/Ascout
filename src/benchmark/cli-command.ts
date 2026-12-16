@@ -12,13 +12,21 @@ import {
   runBenchmarkSuiteV1,
   type RunBenchmarkOptionsV1,
 } from "./suite.js";
+import {
+  renderBenchmarkV06Markdown,
+  renderBenchmarkV06Terminal,
+  runAscoutBenchV06,
+  type AscoutBenchV06Report,
+} from "./v06-suite.js";
 
 export type BenchmarkFormatV1 = "json" | "terminal" | "markdown";
+export type BenchmarkSuiteSelectorV1 = "v05" | "v06";
 
 export interface BenchmarkCommandOptionsV1 {
   readonly outPath?: string;
   readonly record: boolean;
   readonly format: BenchmarkFormatV1;
+  readonly suite?: BenchmarkSuiteSelectorV1;
 }
 
 export class BenchmarkCliUsageError extends Error {
@@ -29,6 +37,7 @@ export function parseBenchmarkCliArgsV1(args: readonly string[]): BenchmarkComma
   let outPath: string | undefined;
   let record = false;
   let format: BenchmarkFormatV1 | undefined;
+  let suite: BenchmarkSuiteSelectorV1 | undefined;
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
@@ -59,6 +68,18 @@ export function parseBenchmarkCliArgsV1(args: readonly string[]): BenchmarkComma
       i += 1;
       continue;
     }
+    if (arg === "--suite") {
+      if (suite !== undefined) throw new BenchmarkCliUsageError("Duplicate --suite flag for ascout benchmark.");
+      const next = args[i + 1];
+      if (next !== "v05" && next !== "v06") {
+        throw new BenchmarkCliUsageError(
+          `Unsupported benchmark suite: ${escapeTerminalText(String(next ?? "(missing)"))}. Use v05 or v06.`,
+        );
+      }
+      suite = next;
+      i += 1;
+      continue;
+    }
     throw new BenchmarkCliUsageError(`Unexpected option for ascout benchmark: ${escapeTerminalText(arg)}`);
   }
 
@@ -66,6 +87,7 @@ export function parseBenchmarkCliArgsV1(args: readonly string[]): BenchmarkComma
     ...(outPath === undefined ? {} : { outPath }),
     record,
     format: format ?? "terminal",
+    ...(suite === undefined ? {} : { suite }),
   };
 }
 
@@ -112,6 +134,23 @@ function resolveContainedOutputPathV1(canonicalRoot: string, rawOut: string): st
   return resolve(canonicalRoot, lexicalRel);
 }
 
+export interface BenchmarkCommandSuiteOptionsV1 extends RunBenchmarkOptionsV1 {
+  readonly runV06Suite?: () => Promise<AscoutBenchV06Report>;
+}
+
+function formatBenchmarkV06Output(
+  report: AscoutBenchV06Report,
+  format: BenchmarkFormatV1,
+): string {
+  if (format === "json") {
+    return `${JSON.stringify(report, null, 2)}\n`;
+  }
+  if (format === "markdown") {
+    return renderBenchmarkV06Markdown(report);
+  }
+  return `${renderBenchmarkV06Terminal(report)}\n`;
+}
+
 /**
  * Executes `ascout benchmark`, optionally persists bounded contained `--out` files and `--record`
  * evidence manifests, and redacts any operational errors cleanly to `stderr` (exit 2).
@@ -120,13 +159,28 @@ export async function runBenchmarkCommandV1(
   repoRoot: string,
   options: BenchmarkCommandOptionsV1,
   streams: BenchmarkCliStreamsV1,
-  suiteOptions: RunBenchmarkOptionsV1 = {},
+  suiteOptions: BenchmarkCommandSuiteOptionsV1 = {},
 ): Promise<number> {
   try {
     const canonicalRoot = canonicalRepositoryRoot(repoRoot);
     refuseUnsupportedRepository(canonicalRoot);
     if (options.outPath !== undefined) {
       resolveContainedOutputPathV1(canonicalRoot, options.outPath);
+    }
+
+    if (options.suite === "v06") {
+      const reportV06 = await (suiteOptions.runV06Suite ?? runAscoutBenchV06)();
+      const renderedV06 = formatBenchmarkV06Output(reportV06, options.format);
+      if (options.outPath !== undefined) {
+        const outAbs = resolveContainedOutputPathV1(canonicalRoot, options.outPath);
+        writeAtomicSafeRegularFileV1(outAbs, renderedV06);
+      }
+      if (options.format === "terminal") {
+        streams.writeStderr(renderedV06);
+      } else {
+        streams.writeStdout(renderedV06);
+      }
+      return reportV06.outcome === "PASS" ? 0 : 1;
     }
 
     const report = await runBenchmarkSuiteV1(canonicalRoot, {

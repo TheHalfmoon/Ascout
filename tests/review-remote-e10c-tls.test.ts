@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +23,9 @@ const names: string[] = [];
 beforeAll(async () => {
   if (!OPENSSL) return;
   dir = mkdtempSync(join(tmpdir(), "ascout-e10c-tls-"));
-  const made = spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=api.example.com", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { encoding: "utf8" });
+  const cnfPath = join(dir, "openssl.cnf");
+  writeFileSync(cnfPath, "[req]\ndistinguished_name=dn\n[dn]\n", "utf8");
+  const made = spawnSync("openssl", ["req", "-x509", "-config", cnfPath, "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=api.example.com", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { encoding: "utf8" });
   if (made.status !== 0) throw new Error(made.stderr);
   server = createServer({
     key: readFileSync(join(dir, "key.pem")),

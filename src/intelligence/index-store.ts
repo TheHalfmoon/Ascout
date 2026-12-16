@@ -40,6 +40,7 @@ export interface BuildRepoIndexOptionsV1 {
   readonly maxFiles?: number;
   readonly maxFileBytes?: number;
   readonly headSha?: string | null;
+  readonly useCache?: boolean;
   readonly parseOptions?: ParseFileIntelOptionsV1;
 }
 
@@ -234,7 +235,10 @@ export function buildOrUpdateRepoIndexV1(
   const headSha = options.headSha !== undefined ? options.headSha : readOptionalHeadShaV1(canonicalRoot);
 
   const { files, skippedCount: discoverySkipped } = collectCandidateFilesV1(canonicalRoot, maxFiles, maxFileBytes);
-  const { recordsByPath: cached, poisonedResets } = loadVerifiedCachedIndexV1(canonicalRoot);
+  const { recordsByPath: cached, poisonedResets } =
+    options.useCache === false
+      ? { recordsByPath: new Map(), poisonedResets: 0 }
+      : loadVerifiedCachedIndexV1(canonicalRoot);
 
   let reusedCount = 0;
   let reparsedCount = 0;

@@ -6,7 +6,7 @@ import {
   canonicalAssuranceJsonV1,
   canonicalAssuranceSha256V1,
 } from "../assurance/contracts/canonical-serialization.js";
-import { readGitHeadState, readTreeDigestV1 } from "../git.js";
+import { readHeadAndTreeDigestV1 } from "../git.js";
 import { acquireRunLock, RunLockError } from "../lock.js";
 import { ASCOUT_PACKAGE_VERSION } from "../mcp/server.js";
 import { validateReceiptForAcceptance } from "../receipt/json.js";
@@ -330,8 +330,7 @@ function hasExactKeys(record: Record<string, unknown>, expectedSortedCsv: string
 
 export function captureEvidenceSourceIdentityV1(repoRoot: string): EvidenceSourceIdentityV1 {
   try {
-    const head = readGitHeadState(repoRoot);
-    const tree = readTreeDigestV1(repoRoot);
+    const { head, tree } = readHeadAndTreeDigestV1(repoRoot);
     return {
       head_sha: head.head_sha,
       detached: head.detached,
@@ -780,28 +779,37 @@ function verifySingleManifest(
 export function verifyEvidenceV1(
   repoRoot: string,
   target: string | "all" | "latest",
-  options: { readonly expectedDigest?: string } = {},
+  options: { readonly expectedDigest?: string; readonly listed?: EvidenceListResultV1 } = {},
 ): EvidenceVerifyReportV1 {
   if (target === "all" && options.expectedDigest !== undefined) {
     throw new Error("--expected-digest cannot be combined with target 'all'.");
   }
   const root = resolve(repoRoot);
-  const listed = listEvidenceManifestsV1(root);
+  const listed = options.listed ?? listEvidenceManifestsV1(root);
   const bySha = new Map<string, EvidenceManifestV1>();
+  const byPayloadSha = new Map<string, string[]>();
   for (const manifest of listed.manifests) {
     bySha.set(manifest.manifest_sha256, manifest);
+    const group = byPayloadSha.get(manifest.payload_sha256);
+    if (group === undefined) {
+      byPayloadSha.set(manifest.payload_sha256, [manifest.evidence_id]);
+    } else {
+      group.push(manifest.evidence_id);
+    }
   }
 
   if (target === "all") {
-    const items: EvidenceVerifyItemV1[] = listed.manifests.map((manifest) =>
-      verifySingleManifest(
+    const items: EvidenceVerifyItemV1[] = listed.manifests.map((manifest) => {
+      const payloadIds = byPayloadSha.get(manifest.payload_sha256) ?? [];
+      const dupIds = payloadIds.filter((id) => id !== manifest.evidence_id).sort();
+      return verifySingleManifest(
         root,
         manifest,
         bySha,
-        findDuplicatePayloadIds(manifest, listed.manifests),
+        dupIds,
         false,
-      ).item,
-    );
+      ).item;
+    });
     for (const file of listed.corrupt_files) {
       items.push({
         evidence_id: file,

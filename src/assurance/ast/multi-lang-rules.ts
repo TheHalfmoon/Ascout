@@ -5,17 +5,28 @@ export type MultiLangRuleIdV1 =
   | "GO002"
   | "GO003"
   | "GO004"
+  | "GO005"
   | "JAVA001"
   | "JAVA002"
   | "JAVA003"
   | "JAVA004"
+  | "JAVA005"
+  | "JAVA006"
   | "SQL001"
   | "SQL002"
   | "SQL003"
   | "IAC001"
   | "IAC002"
   | "IAC003"
-  | "IAC004";
+  | "IAC004"
+  | "CPP001"
+  | "CPP002"
+  | "CPP003"
+  | "CPP004"
+  | "CS001"
+  | "CS002"
+  | "CS003"
+  | "CS004";
 
 export interface MultiLangIssueV1 {
   readonly rule_id: MultiLangRuleIdV1;
@@ -27,13 +38,16 @@ export interface MultiLangIssueV1 {
 }
 
 const HASH_EXTS = new Set([".yaml", ".yml", ".tf", ".dockerfile"]);
+const CPP_EXTS = new Set([".c", ".cc", ".cpp", ".h", ".hpp"]);
 
 /**
- * Returns true if `filePath` is covered by Ascout's Go, Java, SQL, or IaC/YAML/Dockerfile rule engine.
+ * Returns true if `filePath` is covered by Ascout's Go, Java, SQL, C/C++, C#, or IaC/YAML/Dockerfile rule engine.
  */
 export function isSupportedMultiLangFileV1(filePath: string): boolean {
   const ext = extname(filePath).toLowerCase();
-  if (ext === ".go" || ext === ".java" || ext === ".sql" || HASH_EXTS.has(ext)) return true;
+  if (ext === ".go" || ext === ".java" || ext === ".sql" || ext === ".cs" || CPP_EXTS.has(ext) || HASH_EXTS.has(ext)) {
+    return true;
+  }
   return /^dockerfile(?:\..+)?$/iu.test(basename(filePath));
 }
 
@@ -141,6 +155,26 @@ function analyzeGo(filePath: string, codeLines: readonly string[], out: MultiLan
         remediation: "Invoke the target executable directly with exec.Command(bin, arg1, arg2) without a shell.",
       });
     }
+    const goCtxWindow = [codeLines[i - 1] ?? "", line, filePath].join(" ");
+    const goTlsInsecure = /\bInsecureSkipVerify\s*:\s*true\b/u.test(line);
+    const goWeakCrypto =
+      /\b(?:md5|sha1)\.(?:New|Sum)\s*\(/u.test(line) &&
+      /(?:password|secret|token|auth|hmac|sign|cred|key|session)/iu.test(goCtxWindow) &&
+      !/(?:checksum|etag|cache|uuid)/iu.test(goCtxWindow);
+    if (goTlsInsecure || goWeakCrypto) {
+      out.push({
+        rule_id: "GO005",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: goTlsInsecure
+          ? "Go TLS configuration sets InsecureSkipVerify: true, disabling server certificate verification."
+          : "Weak Go cryptographic hash (crypto/md5 or crypto/sha1) used in security-sensitive context.",
+        remediation: goTlsInsecure
+          ? "Remove InsecureSkipVerify: true and verify server certificates with a configured RootCAs pool."
+          : "Use crypto/sha256, crypto/hmac, or golang.org/x/crypto/bcrypt/argon2 instead of MD5/SHA-1.",
+      });
+    }
     if (/^\s*_\s*=\s*.*\.\s*(?:Close|Write|Exec|Remove|Chmod|Setenv)\s*\(/u.test(line)) {
       out.push({
         rule_id: "GO003",
@@ -196,14 +230,17 @@ function analyzeJava(filePath: string, codeLines: readonly string[], out: MultiL
         remediation: "Use PreparedStatement with '?' bind parameters.",
       });
     }
-    if (/Runtime\.getRuntime\s*\(\s*\)\s*\.exec\s*\(\s*(?!["'])/u.test(line)) {
+    const runtimeExec = /Runtime\.getRuntime\s*\(\s*\)\s*\.exec\s*\(\s*([^)]+)\)/u.exec(line);
+    const processBuilderShell =
+      /\bnew\s+ProcessBuilder\s*\([^)]*"(?:sh|bash|cmd(?:\.exe)?)"\s*,\s*"(?:-c|\/c)"\s*,\s*(?!")/iu.test(line);
+    if ((runtimeExec !== null && !/^"[^"]*"$/u.test(runtimeExec[1]!.trim())) || processBuilderShell) {
       out.push({
         rule_id: "JAVA002",
         severity: "high",
         validation_status: "VERIFIED",
         line: lineNo,
-        message: "Dynamic argument passed to Runtime.getRuntime().exec() risks command injection.",
-        remediation: "Use ProcessBuilder with a fixed command list and strictly validated arguments.",
+        message: "Dynamic argument passed to Java Runtime.getRuntime().exec() or shell ProcessBuilder risks command injection.",
+        remediation: "Use ProcessBuilder with a fixed executable and discrete validated argument strings without invoking a shell.",
       });
     }
     const nextTrim = codeLines[i + 1]?.trim() ?? "";
@@ -225,6 +262,38 @@ function analyzeJava(filePath: string, codeLines: readonly string[], out: MultiL
         line: lineNo,
         message: "Java string reference compared with '==' or '!=' instead of .equals().",
         remediation: "Use Objects.equals(a, b) or literal.equals(value).",
+      });
+    }
+    if (/\.(?:readObject|readUnshared)\s*\(/u.test(line) || /\bnew\s+XMLDecoder\s*\(/u.test(line)) {
+      out.push({
+        rule_id: "JAVA005",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: "Unsafe Java deserialization (ObjectInputStream.readObject/XMLDecoder) without ObjectInputFilter allows arbitrary gadget RCE.",
+        remediation: "Avoid Java native serialization for untrusted data; use JSON/Protobuf or enforce a strict ObjectInputFilter allowlist.",
+      });
+    }
+    const javaCtxWindow = [codeLines[i - 1] ?? "", line, filePath].join(" ");
+    const javaTlsBypass =
+      /\bALLOW_ALL_HOSTNAME_VERIFIER\b/u.test(line) ||
+      (/checkServerTrusted\s*\(/u.test(line) && /\{\s*\}/u.test(`${line} ${nextTrim}`));
+    const javaWeakHash =
+      /MessageDigest\.getInstance\s*\(\s*"(?:MD5|SHA-?1)"\s*\)/iu.test(line) &&
+      /(?:password|secret|token|auth|hmac|sign|cred|key)/iu.test(javaCtxWindow) &&
+      !/(?:checksum|etag|cache|uuid)/iu.test(javaCtxWindow);
+    if (javaTlsBypass || javaWeakHash) {
+      out.push({
+        rule_id: "JAVA006",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: javaTlsBypass
+          ? "Java TLS certificate or hostname verification bypassed."
+          : "Weak cryptographic MessageDigest algorithm (MD5/SHA-1) used in Java security-sensitive context.",
+        remediation: javaTlsBypass
+          ? "Validate server certificates and hostnames using the platform TrustManager and HttpsURLConnection defaults."
+          : "Use SHA-256 or PBKDF2WithHmacSHA256 for cryptographic operations.",
       });
     }
   }
@@ -258,7 +327,7 @@ function analyzeSql(source: string, out: MultiLangIssueV1[]): void {
       out.push({
         rule_id: "SQL002",
         severity: "medium",
-        validation_status: "LIKELY",
+        validation_status: "VERIFIED",
         line: stmtLine,
         message: "Destructive unguarded DROP TABLE or TRUNCATE TABLE in SQL script.",
         remediation: "Guard migrations cleanly (DROP TABLE IF EXISTS) and confirm destructive intent.",
@@ -385,8 +454,213 @@ function analyzeIac(filePath: string, source: string, out: MultiLangIssueV1[]): 
   }
 }
 
+function analyzeCpp(
+  filePath: string,
+  rawLines: readonly string[],
+  codeLines: readonly string[],
+  out: MultiLangIssueV1[],
+): void {
+  const testFile = /(?:^|\/)(?:tests?|__tests__)\/|_(?:test)\.(?:c|cc|cpp|h|hpp)$/iu.test(filePath);
+  for (let i = 0; i < codeLines.length; i += 1) {
+    const code = codeLines[i]!.trim();
+    const raw = rawLines[i] ?? "";
+    const lineNo = i + 1;
+    if (code.length === 0) continue;
+
+    // CPP001: Unbounded C/C++ string/buffer copy APIs (strcpy/strcat/gets/sprintf)
+    if (!testFile && (/\b(?:strcpy|strcat|gets)\s*\(/u.test(code) || /\bsprintf\s*\(/u.test(code))) {
+      out.push({
+        rule_id: "CPP001",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: "Unbounded C/C++ buffer copy function (strcpy/strcat/gets/sprintf) risks stack/heap buffer overflow.",
+        remediation: "Replace with bounds-checked alternatives (snprintf, strncpy_s, fgets, or std::string).",
+      });
+    }
+
+    // CPP002: OS command injection via system() / popen() with non-literal argument
+    const sysCall = /\b(?:system|popen)\s*\(\s*([^)]+)\)/u.exec(code);
+    if (!testFile && sysCall !== null) {
+      const firstArg = sysCall[1]!.split(",")[0]!.trim();
+      if (!/^"[^"]*"$/u.test(firstArg) && firstArg !== "NULL" && firstArg !== "nullptr") {
+        out.push({
+          rule_id: "CPP002",
+          severity: "high",
+          validation_status: "VERIFIED",
+          line: lineNo,
+          message: "Non-literal command passed into C/C++ system()/popen() shell execution sink.",
+          remediation: "Avoid invoking a shell; use execve/posix_spawn with fixed executable paths and validated argv arrays.",
+        });
+      }
+    }
+
+    // CPP003: Non-literal format string passed to printf/fprintf/syslog/snprintf
+    const fmtCallHead = /\b(printf|fprintf|sprintf|snprintf|syslog)\s*\(/u.exec(code);
+    if (!testFile && fmtCallHead !== null) {
+      const argsRaw = code.slice(fmtCallHead.index + fmtCallHead[0].length);
+      const args: string[] = [];
+      let cur = "";
+      let depth = 0;
+      let q: string | null = null;
+      for (let idx = 0; idx < argsRaw.length; idx += 1) {
+        const ch = argsRaw[idx]!;
+        if (q !== null) {
+          cur += ch;
+          if (ch === "\\" && idx + 1 < argsRaw.length) {
+            idx += 1;
+            cur += argsRaw[idx]!;
+          } else if (ch === q) q = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          q = ch;
+          cur += ch;
+        } else if (ch === "(") {
+          depth += 1;
+          cur += ch;
+        } else if (ch === ")") {
+          if (depth === 0) break;
+          depth -= 1;
+          cur += ch;
+        } else if (ch === "," && depth === 0) {
+          args.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim().length > 0) args.push(cur.trim());
+      const fnName = fmtCallHead[1]!;
+      const fmtIdx = fnName === "fprintf" || fnName === "sprintf" || fnName === "syslog" ? 1 : fnName === "snprintf" ? 2 : 0;
+      const fmtArg = args[fmtIdx];
+      if (fmtArg !== undefined && fmtArg.length > 0 && !/^(?:L|u8|u|U)?"/u.test(fmtArg)) {
+        out.push({
+          rule_id: "CPP003",
+          severity: "high",
+          validation_status: "VERIFIED",
+          line: lineNo,
+          message: "Non-literal format string passed to formatted output function risks format-string vulnerability.",
+          remediation: 'Pass a fixed string literal format specifier such as printf("%s", value).',
+        });
+      }
+    }
+
+    // CPP004: Unchecked memcpy length / raw atoi-to-allocation sizing without bounds check
+    const memcpyCall = /\bmemcpy\s*\([^,]+,\s*[^,]+,\s*([^)]+)\)/u.exec(code);
+    if (!testFile && memcpyCall !== null) {
+      const lenExpr = memcpyCall[1]!.trim();
+      const prevWindow = [codeLines[i - 2] ?? "", codeLines[i - 1] ?? "", raw].join(" ");
+      const hasBoundsGuard =
+        /\bsizeof\s*\(/u.test(lenExpr) ||
+        /^\d+$/u.test(lenExpr) ||
+        /\b(?:min|std::min)\s*\(/u.test(lenExpr) ||
+        /(?:<=|<|>|>=)\s*\w+|\bif\s*\([^)]*(?:len|size|n|count)/u.test(prevWindow);
+      if (!hasBoundsGuard) {
+        out.push({
+          rule_id: "CPP004",
+          severity: "medium",
+          validation_status: "LIKELY",
+          line: lineNo,
+          message: `Unbounded or unchecked length expression '${lenExpr}' passed to memcpy().`,
+          remediation: "Validate length against destination buffer capacity or use std::min(len, sizeof(dst)).",
+        });
+      }
+    }
+  }
+}
+
+function analyzeCSharp(
+  filePath: string,
+  rawLines: readonly string[],
+  codeLines: readonly string[],
+  out: MultiLangIssueV1[],
+): void {
+  const testFile = /(?:^|\/)(?:tests?|__tests__)\/|(?:Tests?|Spec)\.cs$/iu.test(filePath);
+  for (let i = 0; i < codeLines.length; i += 1) {
+    const code = codeLines[i]!.trim();
+    const raw = rawLines[i] ?? "";
+    const lineNo = i + 1;
+    if (code.length === 0) continue;
+
+    // CS001: SQL injection via SqlCommand / ExecuteSqlRaw / CommandText concatenation or $"..." interpolation
+    if (
+      !testFile &&
+      (/\b(?:SqlCommand|ExecuteSqlRaw(?:Async)?|FromSqlRaw)\s*\(/u.test(code) || /\.CommandText\s*=/u.test(code)) &&
+      (/\$\s*"/u.test(raw) || /\+\s*[A-Za-z_]/u.test(code)) &&
+      !/Parameters\.Add/u.test([raw, rawLines[i + 1] ?? "", rawLines[i + 2] ?? ""].join(" "))
+    ) {
+      out.push({
+        rule_id: "CS001",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: "Dynamic SQL query built via C# string interpolation or concatenation inside ADO.NET/EF raw sink.",
+        remediation: "Use SqlCommand.Parameters.AddWithValue / DbParameter bindings or FromSqlInterpolated.",
+      });
+    }
+
+    // CS002: Unsafe .NET BinaryFormatter / NetDataContractSerializer / TypeNameHandling.All
+    if (
+      !testFile &&
+      (/\b(?:BinaryFormatter|NetDataContractSerializer|SoapFormatter)\b/u.test(code) ||
+        /\bTypeNameHandling\s*\.\s*(?:All|Auto|Objects)\b/u.test(code))
+    ) {
+      out.push({
+        rule_id: "CS002",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: "Unsafe .NET polymorphic deserialization (BinaryFormatter or TypeNameHandling.All/Auto) enables RCE.",
+        remediation: "Use System.Text.Json with closed DTO types instead of BinaryFormatter or TypeNameHandling.",
+      });
+    }
+
+    // CS003: OS Command injection via Process.Start with shell + dynamic args
+    if (
+      !testFile &&
+      /\bProcess\.Start\s*\(/u.test(code) &&
+      (/"(?:cmd(?:\.exe)?|sh|bash|powershell(?:\.exe)?)"/iu.test(raw) || /\$\s*"/u.test(raw) || /\+\s*[A-Za-z_]/u.test(code)) &&
+      (/\$\s*"/u.test(raw) || /\+/u.test(code) || /,\s*[A-Za-z_][\w.]*\s*\)/u.test(code))
+    ) {
+      out.push({
+        rule_id: "CS003",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: "Dynamic command argument passed to C# Process.Start() shell/process sink.",
+        remediation: "Use ProcessStartInfo with UseShellExecute = false and populate ArgumentList cleanly.",
+      });
+    }
+
+    // CS004: Disabled TLS validation or weak MD5/SHA1 in security context
+    const csHashCtx = [rawLines[i - 1] ?? "", raw, filePath].join(" ");
+    const isTlsBypass =
+      /\bServerCertificateCustomValidationCallback\s*=/u.test(code) && /=>\s*true\b/u.test(code);
+    const isDangerousAccept = /\bDangerousAcceptAnyServerCertificateValidator\b/u.test(code);
+    const isWeakHash =
+      /\b(?:MD5|SHA1)\.Create\s*\(/u.test(code) &&
+      /(?:password|secret|token|auth|hmac|sign|cred|key)/iu.test(csHashCtx) &&
+      !/(?:checksum|etag|cache|filehash|uuid)/iu.test(csHashCtx);
+    if (!testFile && (isTlsBypass || isDangerousAccept || isWeakHash)) {
+      out.push({
+        rule_id: "CS004",
+        severity: "high",
+        validation_status: "VERIFIED",
+        line: lineNo,
+        message: isWeakHash
+          ? "Weak cryptographic hash (MD5/SHA1.Create) used in C# security-sensitive context."
+          : ".NET TLS server certificate validation bypassed unconditionally.",
+        remediation: isWeakHash
+          ? "Use SHA256.Create(), HMACSHA256, or Rfc2898DeriveBytes/Argon2 for security operations."
+          : "Remove unconditional certificate trust bypass and validate against trusted certificates.",
+      });
+    }
+  }
+}
+
 /**
- * Analyzes Go, Java, SQL, Terraform, YAML, and Dockerfile files for deterministic security
+ * Analyzes Go, Java, SQL, C/C++, C#, Terraform, YAML, and Dockerfile files for deterministic security
  * and reliability defects on changed lines.
  */
 export function findMultiLangIssuesV1(filePath: string, source: string): readonly MultiLangIssueV1[] {
@@ -399,6 +673,10 @@ export function findMultiLangIssuesV1(filePath: string, source: string): readonl
     analyzeJava(filePath, stripSlashBlockComments(source).split("\n"), out);
   } else if (ext === ".sql") {
     analyzeSql(source, out);
+  } else if (ext === ".cs") {
+    analyzeCSharp(filePath, source.split("\n"), stripSlashBlockComments(source).split("\n"), out);
+  } else if (CPP_EXTS.has(ext)) {
+    analyzeCpp(filePath, source.split("\n"), stripSlashBlockComments(source).split("\n"), out);
   } else {
     analyzeIac(filePath, source, out);
   }
